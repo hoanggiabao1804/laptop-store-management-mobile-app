@@ -96,5 +96,6 @@ npx expo export --platform android
 
 ## Trạng thái
 
-Đã tạo app shell và nút kiểm tra kết nối API. Chưa triển khai đăng nhập, phân quyền, sản phẩm,
-đơn hàng, thanh toán hoặc serial. Xem [kết quả thiết lập](docs/setup.md).
+Đã triển khai mobile shell, đăng nhập/phiên, hồ sơ, tra cứu sản phẩm/SKU, tra cứu khách, quét mã,
+so sánh và tra bảo hành. Luồng giỏ/đơn, thanh toán và bàn giao tiếp tục thuộc phần Bảo.
+Xem [kết quả thiết lập](docs/setup.md).
