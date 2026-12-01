@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '@/storage/secure';
 import { create } from 'zustand';
 import { apiUrl, setAccessToken, setRefreshHandler } from '@/api/client';
 
