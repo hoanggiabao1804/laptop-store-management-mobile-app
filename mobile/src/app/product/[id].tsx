@@ -3,11 +3,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getProduct } from '@/features/products/api';
+import { useCart } from '@/features/orders/cart';
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const product = useQuery({ queryKey: ['product', id], queryFn: () => getProduct(id), enabled: Boolean(id) });
+  const add = useCart((state) => state.add);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -26,7 +28,7 @@ export default function ProductDetailScreen() {
               {product.data.warrantyMonths !== undefined && <Text style={styles.body}>Bảo hành: {product.data.warrantyMonths} tháng</Text>}
             </View>
             {product.data.skus?.length ? <View style={styles.card}><Text style={styles.heading}>SKU</Text>{product.data.skus.map((sku) =>
-              <Text key={sku.id} style={styles.body}>{sku.code ?? sku.id}{sku.serialTracked ? ' • cần serial' : ''}</Text>)}</View> : null}
+              <Pressable key={sku.id} onPress={() => { add(product.data!, sku); router.push('/cart'); }}><Text style={styles.body}>{sku.code ?? sku.id}{sku.serialTracked ? ' • cần serial' : ''} · Thêm vào giỏ</Text></Pressable>)}</View> : null}
           </ScrollView> : null}
     </SafeAreaView>
   );

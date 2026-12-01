@@ -2,8 +2,12 @@ import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { createCustomer, lookupCustomer, type Customer } from '@/features/customers/api';
+import { useCart } from '@/features/orders/cart';
+import { useRouter } from 'expo-router';
 
 export default function CustomersScreen() {
+  const router = useRouter();
+  const chooseCustomer = useCart((state) => state.chooseCustomer);
   const [phone, setPhone] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [fullName, setFullName] = useState('');
@@ -45,7 +49,7 @@ export default function CustomersScreen() {
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {message ? <Text style={styles.success}>{message}</Text> : null}
           </View>}
-        renderItem={({ item }) => <View style={styles.customer}><Text style={styles.name}>{item.fullName}</Text><Text style={styles.meta}>{item.phone}</Text></View>}
+        renderItem={({ item }) => <Pressable style={styles.customer} onPress={() => { chooseCustomer(item.id, item.fullName); router.push('/cart'); }}><Text style={styles.name}>{item.fullName}</Text><Text style={styles.meta}>{item.phone} · Chọn cho đơn hàng</Text></Pressable>}
         ListEmptyComponent={<Text style={styles.empty}>Chưa có kết quả tra cứu.</Text>} />
     </SafeAreaView>
   );

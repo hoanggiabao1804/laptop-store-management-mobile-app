@@ -16,6 +16,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="home" options={{ title: 'Trang chủ', tabBarIcon: () => <Text>⌂</Text> }} />
       <Tabs.Screen name="products" options={{ title: 'Sản phẩm', tabBarIcon: () => <Text>▦</Text> }} />
       <Tabs.Screen name="customers" options={{ title: 'Khách hàng', tabBarIcon: () => <Text>♙</Text> }} />
+      <Tabs.Screen name="orders" options={{ title: 'Đơn hàng', tabBarIcon: () => <Text>▤</Text> }} />
       <Tabs.Screen name="profile" options={{ title: 'Cá nhân', tabBarIcon: () => <Text>●</Text> }} />
     </Tabs>
   );

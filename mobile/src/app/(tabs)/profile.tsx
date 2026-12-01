@@ -6,11 +6,13 @@ import { queryClient } from '@/api/query-client';
 import { apiRequest } from '@/api/client';
 import { logout } from '@/features/auth/api';
 import { useSessionStore } from '@/store/session';
+import { useCart } from '@/features/orders/cart';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const profile = useSessionStore((state) => state.profile);
   const clearSession = useSessionStore((state) => state.clear);
+  const clearCart = useCart((state) => state.clear);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,6 +32,7 @@ export default function ProfileScreen() {
   const signOut = async () => {
     await logout();
     await clearSession();
+    clearCart();
     queryClient.clear();
     router.replace('/login');
   };
