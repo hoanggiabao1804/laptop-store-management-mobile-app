@@ -16,3 +16,7 @@ Kết nối lấy từ `infra/.env` (host 127.0.0.1) hoặc biến `LAPTOPSTAFF_
 
 Nhóm test bám theo ma trận nghiệm thu trong plan: AUTH, ACL, ORDER, STOCK (gồm tranh món cuối đồng thời), PAY
 (gồm payment/cancel đồng thời), SERIAL, RETRY (idempotency), HISTORY, VERSION. Kết quả thực tế: [docs/test-results.md](../docs/test-results.md).
+
+Mobile: chạy `npm.cmd run typecheck`, `npm.cmd run lint` và `npx.cmd expo export --platform web`
+trong `mobile/`. Smoke test API demo đã kiểm tra login, danh sách/chi tiết đơn, phiếu và thông báo.
+Chưa có actual result của màn hình trên điện thoại thật; CACHE-01/BUILD-01 vẫn cần nghiệm thu thiết bị.

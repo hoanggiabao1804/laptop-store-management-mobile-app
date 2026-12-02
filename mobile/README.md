@@ -22,4 +22,6 @@ Xem [README gốc](../README.md) để cấu hình và chạy app.
 - Nhập đủ serial và xác nhận bàn giao khi đơn đã thanh toán.
 - Giữ idempotency key trong SecureStore qua lần mở lại app; xóa giỏ khi đăng xuất.
 
-Đây là phía mobile. Backend tương ứng chưa có trong repo; xem `docs/order-mobile-contract.md` để tích hợp.
+Backend đã có các endpoint tương ứng. Mobile có phiếu bán hàng nội bộ, yêu cầu giảm giá cho
+đơn nháp, màn hình duyệt tối thiểu cho quản lý và hộp thông báo tải lại mỗi 30 giây.
+Chưa có kết quả nghiệm thu trên điện thoại thật hoặc APK.
