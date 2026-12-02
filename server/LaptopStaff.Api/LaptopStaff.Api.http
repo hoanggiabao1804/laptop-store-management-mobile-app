@@ -1,4 +1,7 @@
 @host = http://localhost:5080
+# Demo accounts from the seed (fake data): staff.a, staff.b, manager. Password: Seed:DemoPassword (default in docs/api-contract.md).
+@password = Demo@12345
+
 GET {{host}}/health
 
 ###
@@ -6,3 +9,102 @@ GET {{host}}/health/ready
 
 ###
 GET {{host}}/openapi/v1.json
+
+### Login staff A — copy accessToken into @token
+# @name loginA
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "username": "staff.a", "password": "{{password}}" }
+
+###
+@token = {{loginA.response.body.accessToken}}
+@refresh = {{loginA.response.body.refreshToken}}
+
+GET {{host}}/me
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refresh}}" }
+
+###
+GET {{host}}/products?search=asus&inStock=true&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/skus/lookup?code=LT-ASUS-VB15-I5
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/customers/lookup?phone=0912000001
+Authorization: Bearer {{token}}
+
+### Create a draft (replace skuId with an id from /products)
+# @name draft
+POST {{host}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "customerId": null, "items": [ { "skuId": "00000000-0000-0000-0000-000000000000", "quantity": 1 } ] }
+
+###
+@orderId = {{draft.response.body.id}}
+
+POST {{host}}/orders/{{orderId}}/confirm
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: demo-confirm-0001
+
+{ "version": 1 }
+
+###
+POST {{host}}/orders/{{orderId}}/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: demo-pay-0001
+
+{ "version": 2, "method": "CASH" }
+
+###
+POST {{host}}/orders/{{orderId}}/fulfill
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: demo-fulfill-0001
+
+{ "version": 3, "lines": [ { "skuId": "00000000-0000-0000-0000-000000000000", "serials": ["LTASUSVB15I50002"] } ] }
+
+###
+GET {{host}}/orders/{{orderId}}/receipt
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/me/sales-summary
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/warranties/lookup?serial=LTASUSVB15I50001
+Authorization: Bearer {{token}}
+
+### Manager tools
+# @name loginManager
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "username": "manager", "password": "{{password}}" }
+
+###
+@managerToken = {{loginManager.response.body.accessToken}}
+
+GET {{host}}/admin/stock/reconciliation
+Authorization: Bearer {{managerToken}}
+
+###
+GET {{host}}/admin/orders/stale?olderThanHours=24
+Authorization: Bearer {{managerToken}}
+
+###
+GET {{host}}/admin/audit?take=50
+Authorization: Bearer {{managerToken}}
