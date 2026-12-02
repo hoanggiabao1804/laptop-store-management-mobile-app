@@ -61,7 +61,8 @@ dotnet ef migrations add <Ten> --project server/LaptopStaff.Api --output-dir Dat
 
 Seed chỉ dùng dữ liệu giả: 1 cửa hàng, 5 danh mục, 20 sản phẩm/21 SKU (laptop/màn hình có serial, phụ kiện không serial,
 một SKU hết hàng, MacBook tồn 1 để demo tranh món cuối), 10 khách, 20 đơn đủ trạng thái được tạo qua chính
-`OrderService` nên payment/reserved/tồn/serial luôn khớp. Tài khoản `staff.a`, `staff.b`, `manager`; mật khẩu mặc định
+`OrderService` nên payment/reserved/tồn/serial luôn khớp, kèm một yêu cầu giảm giá đang chờ (đơn của A) và một
+yêu cầu đã duyệt (đơn của B) để demo F16/F17. Tài khoản `staff.a`, `staff.b`, `manager`; mật khẩu mặc định
 `Demo@12345` (đổi bằng `Seed:DemoPassword`).
 
 Backend: [ERD và quyền dữ liệu](docs/erd.md), [API contract](docs/api-contract.md), [kết quả kiểm thử](docs/test-results.md).
@@ -118,5 +119,6 @@ npx expo export --platform android
 Đã triển khai mobile shell, đăng nhập/phiên, hồ sơ, tra cứu sản phẩm/SKU, tra cứu khách, quét mã,
 so sánh và tra bảo hành. Luồng giỏ/đơn, thanh toán và bàn giao tiếp tục thuộc phần Bảo.
 Backend đã có auth/phiên, phân quyền đối tượng, sản phẩm, khách, đơn nháp/xác nhận/hủy, thanh toán, bàn giao serial,
-phiếu, tổng quan cá nhân, tra bảo hành, công cụ quản lý tối thiểu và 25 integration test PostgreSQL (P0, chưa có F16/F17).
+phiếu, tổng quan cá nhân, tra bảo hành, công cụ quản lý tối thiểu, duyệt giảm giá (F16), hộp thông báo polling (F17)
+và 32 integration test PostgreSQL.
 Xem [kết quả thiết lập](docs/setup.md).

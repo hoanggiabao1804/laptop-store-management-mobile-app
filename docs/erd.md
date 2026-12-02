@@ -23,6 +23,8 @@ erDiagram
     serial_units ||--o| order_line_serials : "tối đa 1 dòng giao"
     orders ||--o{ payments : "thanh toán"
     staff_users ||--o{ idempotency_records : "key theo user/thao tác"
+    orders ||--o{ discount_approval_requests : "xin giảm giá (F16)"
+    staff_users ||--o{ notifications : "hộp thông báo (F17)"
 ```
 
 | Bảng                  | Ghi chú chính                                                                                                   |
@@ -34,11 +36,13 @@ erDiagram
 | `stock_levels`        | Khóa (store, sku). `CHECK on_hand >= 0`, `CHECK 0 <= reserved <= on_hand`. Khả dụng = `on_hand - reserved`.    |
 | `serial_units`        | `serial` duy nhất toàn hệ thống; `status` IN_STOCK/SOLD.                                                       |
 | `customers`           | `phone` duy nhất (chuẩn hóa 0xxxxxxxxx). Chưa có sửa/xóa/xuất danh sách.                                       |
-| `orders`              | `number` từ sequence (mã `DH001001`), `version` cho optimistic concurrency, `created_by_id`, `sales_staff_id`, `assigned_to_id` tách riêng. |
+| `orders`              | `subtotal_vnd`, `discount_vnd`, `total_vnd` với `CHECK total = subtotal − discount`, `applied_approval_id`; `number` từ sequence (mã `DH001001`), `version` cho optimistic concurrency, `created_by_id`, `sales_staff_id`, `assigned_to_id` tách riêng. |
 | `order_lines`         | Snapshot tên, mã SKU, giá, bảo hành tại thời điểm xác nhận. `CHECK line_total = unit_price * quantity`.         |
 | `order_line_serials`  | `UNIQUE(serial_unit_id)`: mỗi thiết bị chỉ thuộc một dòng bàn giao.                                             |
 | `payments`            | Index duy nhất có điều kiện: tối đa một payment `SUCCEEDED` mỗi đơn (thanh toán đủ một lần).                    |
 | `idempotency_records` | `UNIQUE(user_id, operation, key)`, lưu hash payload và response; ghi cùng transaction nghiệp vụ.               |
+| `discount_approval_requests` | Gắn `order_version` + `subtotal_vnd` lúc gửi; `CHECK 0 < discount < subtotal`; tối đa một yêu cầu PENDING/APPROVED mỗi đơn (index duy nhất có điều kiện). |
+| `notifications`       | Theo người nhận; `read_at` null = chưa đọc; liên kết đơn/yêu cầu.                                               |
 | `audit_logs`          | actor, thời gian server, đối tượng, hành động, lý do, dữ liệu phụ (jsonb). Không chứa token/mật khẩu.          |
 
 Tiền là `bigint` VND (số nguyên), không dùng số thực.

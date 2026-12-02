@@ -4,7 +4,9 @@ Phạm vi: integration test API (`tests/LaptopStaff.Api.Tests`) chạy với Pos
 tạm, migrate, seed demo rồi xóa). Chưa bao gồm kiểm thử UI mobile, build APK hay máy thật (phần của Thắng/Bảo).
 
 Môi trường: .NET SDK 10.0.401, PostgreSQL 18 (Docker), Linux. Lệnh: `dotnet test LaptopStaff.slnx`.
-Kết quả: **25/25 đạt**, chạy 3 lần liên tiếp không lỗi (gồm các test đồng thời), ~4 giây/lần. Build Release 0 warning.
+Kết quả: **32/32 đạt** (25 P0 + 7 F16/F17), chạy 3 lần liên tiếp không lỗi (gồm các test đồng thời), ~6 giây/lần.
+Build Release 0 warning. Migration nâng cấp `DiscountApprovalsAndNotifications` đã chạy trên database có dữ liệu cũ:
+20/20 đơn được điền `subtotal_vnd = total_vnd`.
 
 | Test       | Kết quả bắt buộc (theo plan)                                                      | Actual result                                                                                     | Trạng thái |
 | ---------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------- |
@@ -27,6 +29,13 @@ Kết quả: **25/25 đạt**, chạy 3 lần liên tiếp không lỗi (gồm c
 | RETRY-01   | Lặp key, nhấn hai lần, timeout/retry không trùng đơn/payment/fulfillment           | Hai request cùng key đồng thời → cùng response; retry với version cũ → trả kết quả đã lưu; cùng key khác payload → 422; DB có đúng 1 payment; confirm lặp key không giữ hàng hai lần; thiếu key → 400 | Đạt |
 | HISTORY-01 | Đổi tên/giá/chính sách danh mục không sửa đơn cũ                                   | Đổi giá, tên, bảo hành SKU sau khi bán → phiếu trước/sau giống hệt                                | Đạt |
 | VERSION    | Version cũ trả xung đột để app tải lại                                             | PATCH với version cũ → 409 `VERSION_CONFLICT`; thiếu version → 422                               | Đạt |
+| F16-01     | Duyệt đúng mức, áp dụng một lần khi xác nhận                                       | Xin giảm 1.000.000/20.000.000 → PENDING; quản lý thấy trong danh sách chờ, duyệt → APPROVED; nháp chưa đổi tổng; confirm → subtotal 20tr, discount 1tr, total 19tr, APPLIED; trả 20tr → 422, trả 19tr → PAID; phiếu ghi giảm giá; duyệt lại → 409 | Đạt |
+| F16-02     | Sửa nội dung làm hết hiệu lực duyệt                                                | Sửa số lượng sau khi duyệt → INVALIDATED; confirm theo giá đầy đủ 4.000.000                       | Đạt |
+| F16-03     | Duyệt phải ràng buộc đơn/mức giảm/version                                         | Sai mức giảm hoặc version → 409 `APPROVAL_MISMATCH`; sửa nháp khi đang chờ → yêu cầu INVALIDATED; version đơn đổi ngoài luồng → 409 `APPROVAL_STALE` và lưu INVALIDATED | Đạt |
+| F16-04     | Quy tắc và quyền                                                                   | >30% hoặc thiếu lý do → 422; B xin cho đơn A → 404; version cũ → 409; staff duyệt → 403; quản lý tự duyệt → 403; từ chối thiếu ghi chú → 422; đơn đã xác nhận → 409 | Đạt |
+| F16-05     | Thay yêu cầu, confirm sớm, đổi giá                                                 | Yêu cầu mới → yêu cầu cũ CANCELLED; confirm khi còn chờ → không giảm, INVALIDATED; đổi giá sau duyệt → 409 `PRICE_CHANGED`, bản duyệt INVALIDATED | Đạt |
+| F16-06     | Duyệt và sửa đơn đồng thời                                                         | 6 vòng chạy song song: không vòng nào áp giảm giá cho nội dung đã đổi                              | Đạt |
+| F17-01     | Thông báo giao đơn/kết quả duyệt                                                   | Quản lý nhận `APPROVAL_REQUESTED`; người xin nhận `APPROVAL_APPROVED` kèm `orderId`; B không đánh dấu được thông báo của A (404); đã đọc biến khỏi `unreadOnly`; giao đơn → B nhận `ORDER_ASSIGNED` và mở được đơn; gỡ giao → `ORDER_UNASSIGNED`; `read-all` → `unreadCount = 0` | Đạt |
 | CONSISTENCY| Seed nhất quán payment/reservation/stock                                           | Sau seed và toàn bộ test: `/admin/stock/reconciliation` `consistent = true`; ≥ 20 đơn đủ 4 trạng thái | Đạt |
 
 ## Smoke test thủ công (API chạy thật, 03/12/2026)
@@ -40,5 +49,6 @@ nhận UTC) → đổi sang UTC.
 ## Chưa kiểm thử / giới hạn
 
 - Chưa chạy trên điện thoại thật với APK; chưa có test UI (CACHE-01, BUILD-01 thuộc mobile).
-- F16/F17 (duyệt giảm giá, thông báo) chưa làm theo điều kiện nhận phần mở rộng của plan.
+- F16/F17 mới có API; màn hình mobile cho nhân viên/quản lý (xin giảm giá, danh sách chờ duyệt, hộp thông báo) chưa làm.
+- F17 dùng polling, chưa có push notification.
 - CI đã thêm job PostgreSQL + `dotnet test` nhưng chưa chạy trên GitHub.

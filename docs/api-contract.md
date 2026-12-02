@@ -47,10 +47,16 @@ Request mẫu: `server/LaptopStaff.Api/LaptopStaff.Api.http`.
 | Quản trị    | `GET /admin/users`, `POST /admin/users/{id}/lock` `{reason}`, `/unlock`, `/reset-password` `{newPassword}` | MANAGER/ADMIN. Khóa/đặt lại mật khẩu thu hồi phiên ngay. |
 |             | `GET /admin/orders/stale?olderThanHours=24`, `POST /admin/orders/{id}/assign` `{staffId, version}` | Giao đơn chỉ đổi `assignedToId`.                                        |
 |             | `GET /admin/stock/reconciliation?onlyMismatches=true`, `GET /admin/audit` |                                                                         |
+| Giảm giá (F16) | `GET /orders/{id}/approval-requests`, `POST /orders/{id}/approval-requests` `{version, discountVnd, reason}` | Chỉ đơn nháp; tối đa 30% tổng; yêu cầu mới thay yêu cầu cũ. |
+|             | `POST /orders/{id}/approval-requests/{requestId}/cancel`                 | Rút yêu cầu chưa áp dụng.                                               |
+|             | `GET /admin/approval-requests?status=PENDING`, `POST /admin/approval-requests/{id}/approve` `{orderVersion, discountVnd, note?}`, `/reject` `{note}` | MANAGER/ADMIN, không tự duyệt yêu cầu của mình. |
+| Thông báo (F17) | `GET /me/notifications?unreadOnly&after&page&pageSize`, `POST /me/notifications/{id}/read`, `POST /me/notifications/read-all` | Polling, không push. Trả `unreadCount` và `serverTime`. |
 
 ## Đơn hàng (response)
 
 `Order`: `id`, `code`, `version`, `status`, `paymentStatus`, `customerId` (null = khách lẻ), `customerName`, `customerPhone`,
+`subtotalVnd` (tổng theo giá), `discountVnd` (giảm đã áp dụng), `totalVnd` (= subtotal − discount, số phải trả),
+`approval` (yêu cầu giảm giá gần nhất: `id`, `status`, `orderVersion`, `discountVnd`, `proposedTotalVnd`, `reviewNote`, `closeReason`, hoặc null),
 `items[]` (`id`, `skuId`, `skuCode`, `skuName`, `productName`, `quantity`, `unitPriceVnd`, `lineTotalVnd`, `serialTracked`,
 `warrantyMonths`, `serials[]`), `totalVnd`, `createdById`, `salesStaffId`, `assignedToId`, `createdAt`, `updatedAt`,
 `confirmedAt`, `completedAt`, `cancelledAt`, `cancelReason`, `payments[]` (`method`, `status`, `amountVnd`, `verifiedById`,
@@ -71,6 +77,30 @@ Request mẫu: `server/LaptopStaff.Api/LaptopStaff.Api.http`.
    nên sau khi sửa dữ liệu có thể thử lại. Nhấn hai lần đồng thời cùng key chỉ tạo một kết quả.
 4. **Version.** Mọi thao tác ghi trên đơn cần `version` hiện tại; lệch → `409 VERSION_CONFLICT` với `details.currentVersion`.
 5. **Hủy.** Không hủy đơn `PENDING_VERIFICATION`/`PAID`/`COMPLETED`. Không xóa cứng đơn.
+
+## F16 — Duyệt giảm giá (bản giản lược theo plan)
+
+1. Nhân viên lưu nháp, gửi `POST /orders/{id}/approval-requests` với `version` đơn đang xem, `discountVnd` (1 đến 30% tổng)
+   và lý do. Yêu cầu ghi lại `orderVersion` và `subtotalVnd` lúc gửi. Mỗi đơn chỉ có một yêu cầu mở (PENDING/APPROVED);
+   gửi yêu cầu mới thì yêu cầu cũ chuyển `CANCELLED`. Quản lý trong cửa hàng nhận thông báo.
+2. Quản lý duyệt bằng cách gửi lại đúng `orderVersion` và `discountVnd` đã xem (sai → `409 APPROVAL_MISMATCH`).
+   Nếu đơn đã đổi (version/tổng) → yêu cầu `INVALIDATED`, trả `409 APPROVAL_STALE`. Không ai tự duyệt yêu cầu của mình.
+   Từ chối bắt buộc ghi chú. Người gửi nhận thông báo kết quả.
+3. Giảm giá chỉ áp dụng **một lần khi confirm**, nếu bản duyệt khớp đúng version và tổng của đơn lúc đó:
+   `discountVnd` được ghi vào đơn, `totalVnd` giảm tương ứng, yêu cầu chuyển `APPLIED`. Thanh toán phải bằng `totalVnd` mới.
+4. Sửa nháp, hủy, giao lại đơn, giá thay đổi lúc confirm, hoặc confirm khi còn chờ duyệt → yêu cầu mở chuyển
+   `INVALIDATED` và đơn được xác nhận theo giá đầy đủ.
+5. `acceptedTotalVnd` khi confirm có thể là tổng theo giá hoặc tổng sau giảm mà nhân viên đã thấy.
+
+Trạng thái: `PENDING → APPROVED → APPLIED`; `PENDING → REJECTED`; `PENDING/APPROVED → CANCELLED | INVALIDATED`.
+Mọi bước có audit (`entityType = approval`).
+
+## F17 — Hộp thông báo nội bộ
+
+Loại: `APPROVAL_REQUESTED` (gửi quản lý), `APPROVAL_APPROVED`/`APPROVAL_REJECTED` (gửi người xin),
+`ORDER_ASSIGNED` (người được giao), `ORDER_UNASSIGNED` (người bị gỡ). Thông báo được ghi cùng transaction với thay đổi
+nghiệp vụ và chỉ gửi cho người đã có quyền xem đơn. App polling `GET /me/notifications?after=<serverTime lần trước>`
+(ví dụ 30–60 giây khi mở app); mở `orderId` vẫn đi qua kiểm tra quyền thường. Chưa có push notification.
 
 ## Phiên đăng nhập
 
