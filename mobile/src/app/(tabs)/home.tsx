@@ -36,6 +36,8 @@ export default function HomeScreen() {
             <Pressable style={styles.action} onPress={() => router.push('/(tabs)/customers')}><Text style={styles.actionText}>Tìm khách</Text></Pressable>
             <Pressable style={styles.action} onPress={() => router.push('/compare')}><Text style={styles.actionText}>So sánh SKU</Text></Pressable>
             <Pressable style={styles.action} onPress={() => router.push('/warranty')}><Text style={styles.actionText}>Tra bảo hành</Text></Pressable>
+            <Pressable style={styles.action} onPress={() => router.push('/notifications')}><Text style={styles.actionText}>Thông báo nội bộ</Text></Pressable>
+            {(profile?.role === 'MANAGER' || profile?.role === 'ADMIN') ? <Pressable style={styles.action} onPress={() => router.push('/manager-approvals')}><Text style={styles.actionText}>Duyệt giảm giá</Text></Pressable> : null}
           </View>
         </View>
         <Text selectable style={styles.api}>API: {apiUrl ?? 'chưa cấu hình'}</Text>

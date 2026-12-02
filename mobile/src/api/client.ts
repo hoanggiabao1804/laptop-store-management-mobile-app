@@ -1,6 +1,6 @@
 export const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
 
-export type ApiError = Error & { status?: number; code?: string; fieldErrors?: Record<string, string[]> };
+export type ApiError = Error & { status?: number; code?: string; fieldErrors?: Record<string, string[]>; details?: unknown };
 
 let accessToken: string | null = null;
 let refreshHandler: (() => Promise<string | null>) | null = null;
@@ -42,11 +42,12 @@ export async function apiRequest<T>(
     }
 
     if (!response.ok) {
-      const body = data as { code?: string; message?: string; detail?: string; title?: string; errors?: Record<string, string[]> } | null;
+      const body = data as { code?: string; message?: string; detail?: string; title?: string; errors?: Record<string, string[]>; fieldErrors?: Record<string, string[]>; details?: unknown } | null;
       const error = new Error(body?.message || body?.detail || body?.title || `API trả về lỗi ${response.status}.`) as ApiError;
       error.status = response.status;
       error.code = body?.code;
-      error.fieldErrors = body?.errors;
+      error.fieldErrors = body?.fieldErrors ?? body?.errors;
+      error.details = body?.details;
       throw error;
     }
     return data as T;
