@@ -43,7 +43,7 @@ Bàn giao chỉ khi PAID và đủ serial đúng SKU; server bảo vệ transact
 
 ## Điểm cần tích hợp
 
-- Tạo API/backend, migration, seed và kiểm thử nghiệp vụ trong repo này.
-- Chốt schema lỗi 409 đổi giá để app hiện tổng mới rõ ràng.
-- Chốt xác minh chuyển khoản thủ công và trạng thái thanh toán thất bại.
-- Chạy luồng trên điện thoại thật với API/PostgreSQL thật; lưu evidence và actual results.
+- [x] Backend, migration, seed và integration test nghiệp vụ đã có trong repo (`server/`, `tests/`).
+- [x] Schema 409 đổi giá: `code = PRICE_CHANGED`, `details.newTotalVnd`; server lưu giá mới vào nháp nên `GET /orders/{id}` trả tổng mới. Xem [api-contract.md](api-contract.md#quyết-định-đã-chốt-các-điểm-mở-trong-order-mobile-contractmd).
+- [x] Xác minh chuyển khoản thủ công: `payments/verify`; từ chối cần `reason`, đơn về `UNPAID`.
+- [ ] Chạy luồng trên điện thoại thật với API/PostgreSQL thật; lưu evidence và actual results.

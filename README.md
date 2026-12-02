@@ -41,12 +41,30 @@ $env:ConnectionStrings__Store = 'Host=localhost;Port=5433;Database=laptop_staff;
 dotnet run --project server/LaptopStaff.Api
 ```
 
-Không commit mật khẩu. Chưa có migration hoặc seed nghiệp vụ; thực hiện sau khi chốt ERD.
+Không commit mật khẩu. Nếu `localhost` trên máy không trỏ về `127.0.0.1`, dùng `Host=127.0.0.1`.
 
 Trên máy hiện tại, container đã được tạo và mật khẩu local đã được sinh trong `infra/.env`.
 API tự đọc `server/LaptopStaff.Api/appsettings.Local.json` trong Development; hai file này được Git bỏ qua.
 Không cần chép đè các file local đã có. Khi dựng máy mới, có thể sao chép `appsettings.Local.example.json`
-thành `appsettings.Local.json` và đặt connection string khớp `infra/.env`.
+thành `appsettings.Local.json`, đặt connection string khớp `infra/.env` và `Jwt:SigningKey` ngẫu nhiên ≥ 32 ký tự.
+Thiếu `Jwt:SigningKey` thì Development tự sinh key tạm (token mất hiệu lực khi khởi động lại); môi trường khác bắt buộc cấu hình.
+
+## Database: migration và dữ liệu demo
+
+```powershell
+dotnet tool restore
+dotnet run --project server/LaptopStaff.Api -- db reset     # xóa, migrate, seed (chỉ Development hoặc Seed:AllowReset=true)
+dotnet run --project server/LaptopStaff.Api -- db migrate   # chỉ áp migration
+dotnet run --project server/LaptopStaff.Api -- db seed      # migrate + seed nếu database trống
+dotnet ef migrations add <Ten> --project server/LaptopStaff.Api --output-dir Data/Migrations
+```
+
+Seed chỉ dùng dữ liệu giả: 1 cửa hàng, 5 danh mục, 20 sản phẩm/21 SKU (laptop/màn hình có serial, phụ kiện không serial,
+một SKU hết hàng, MacBook tồn 1 để demo tranh món cuối), 10 khách, 20 đơn đủ trạng thái được tạo qua chính
+`OrderService` nên payment/reserved/tồn/serial luôn khớp. Tài khoản `staff.a`, `staff.b`, `manager`; mật khẩu mặc định
+`Demo@12345` (đổi bằng `Seed:DemoPassword`).
+
+Backend: [ERD và quyền dữ liệu](docs/erd.md), [API contract](docs/api-contract.md), [kết quả kiểm thử](docs/test-results.md).
 
 ## Chạy mobile
 
@@ -87,6 +105,7 @@ Chưa liên kết tài khoản Expo hoặc build APK.
 
 ```powershell
 dotnet build LaptopStaff.slnx
+dotnet test LaptopStaff.slnx   # cần PostgreSQL từ infra/compose.yaml hoặc biến LAPTOPSTAFF_TEST_DB
 cd mobile
 npm run typecheck
 npm run lint
@@ -98,4 +117,6 @@ npx expo export --platform android
 
 Đã triển khai mobile shell, đăng nhập/phiên, hồ sơ, tra cứu sản phẩm/SKU, tra cứu khách, quét mã,
 so sánh và tra bảo hành. Luồng giỏ/đơn, thanh toán và bàn giao tiếp tục thuộc phần Bảo.
+Backend đã có auth/phiên, phân quyền đối tượng, sản phẩm, khách, đơn nháp/xác nhận/hủy, thanh toán, bàn giao serial,
+phiếu, tổng quan cá nhân, tra bảo hành, công cụ quản lý tối thiểu và 25 integration test PostgreSQL (P0, chưa có F16/F17).
 Xem [kết quả thiết lập](docs/setup.md).
