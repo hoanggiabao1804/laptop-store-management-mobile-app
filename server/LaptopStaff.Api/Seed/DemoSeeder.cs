@@ -129,7 +129,7 @@ public sealed class DemoSeeder(StoreDbContext db, IPasswordHasher<StaffUser> has
     private async Task SeedOrdersAsync(SeedClock clock, DateTimeOffset realNow, Dictionary<string, Guid> sku, List<Guid> customers, CancellationToken ct)
     {
         var audit = new AuditWriter(db, clock);
-        var service = new OrderService(db, audit, clock);
+        var service = new OrderService(db, audit, new NotificationWriter(db, clock), clock);
         var a = new Actor(StaffAId, StoreId, StaffRole.Staff);
         var b = new Actor(StaffBId, StoreId, StaffRole.Staff);
         var manager = new Actor(ManagerId, StoreId, StaffRole.Manager);
@@ -221,9 +221,20 @@ public sealed class DemoSeeder(StoreDbContext db, IPasswordHasher<StaffUser> has
         await service.AssignAsync(manager, o.Id, StaffBId, o.Version, ct);
 
         // Drafts (no stock held).
-        await Draft(a, customers[3], h(3), ("LT-HP-PAV14-I7", 1));
+        // F16 demo: A's draft has a pending discount request; B's draft has an approved one ready to confirm.
+        o = await Draft(a, customers[3], h(3), ("LT-HP-PAV14-I7", 1));
+        clock.Now = clock.Now.AddMinutes(5);
+        db.ChangeTracker.Clear();
+        await service.RequestDiscountAsync(a, o.Id, new DiscountRequestInput(o.Version, 500_000, "Khách thân thiết, mua kèm phụ kiện"), ct);
         await Draft(a, null, h(2.5), ("PK-UGR-HUB7", 2), ("PK-SAN-USB64", 1));
-        await Draft(b, customers[4], h(2), ("MH-DELL-P2425", 1));
+        o = await Draft(b, customers[4], h(2), ("MH-DELL-P2425", 1));
+        clock.Now = clock.Now.AddMinutes(5);
+        db.ChangeTracker.Clear();
+        var approval = await service.RequestDiscountAsync(b, o.Id, new DiscountRequestInput(o.Version, 200_000, "Màn hình trưng bày, hộp đã mở"), ct);
+        clock.Now = clock.Now.AddMinutes(10);
+        db.ChangeTracker.Clear();
+        await service.ReviewDiscountAsync(manager, approval.Id, true,
+            new ReviewApprovalInput(approval.OrderVersion, approval.DiscountVnd, "Đồng ý, ghi rõ hàng trưng bày"), ct);
 
         // Cancelled: a draft (A) and a confirmed order whose reservation was released (B).
         o = await Draft(a, customers[5], h(12), ("LT-ACER-NIT5-R5", 1));

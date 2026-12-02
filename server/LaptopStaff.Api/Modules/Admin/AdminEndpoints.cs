@@ -110,6 +110,28 @@ public static class AdminEndpoints
                 "application/json; charset=utf-8"))
             .WithSummary("Giao người xử lý đơn; không đổi người tạo hay người được ghi nhận doanh số.");
 
+        admin.MapGet("/approval-requests", (ClaimsPrincipal principal, OrderService service, string? status, int? page, int? pageSize,
+            CancellationToken ct) =>
+        {
+            ApprovalStatus? filter = null;
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                if (!EnumText.TryParse<ApprovalStatus>(status, out var parsed)) throw ApiException.Field("status", "Trạng thái không hợp lệ.");
+                filter = parsed;
+            }
+            return service.ListStoreApprovalsAsync(Actor.From(principal), filter, page, pageSize, ct);
+        }).WithSummary("F16: yêu cầu giảm giá của cửa hàng (lọc status=PENDING để duyệt).");
+
+        admin.MapPost("/approval-requests/{id:guid}/approve", (Guid id, ReviewApprovalInput request, ClaimsPrincipal principal,
+            OrderService service, CancellationToken ct) =>
+            service.ReviewDiscountAsync(Actor.From(principal), id, true, request, ct))
+            .WithSummary("Duyệt: gửi lại orderVersion và discountVnd đã xem; đơn đổi sau khi gửi yêu cầu → 409 APPROVAL_STALE.");
+
+        admin.MapPost("/approval-requests/{id:guid}/reject", (Guid id, ReviewApprovalInput request, ClaimsPrincipal principal,
+            OrderService service, CancellationToken ct) =>
+            service.ReviewDiscountAsync(Actor.From(principal), id, false, request, ct))
+            .WithSummary("Từ chối kèm ghi chú bắt buộc.");
+
         admin.MapGet("/stock/reconciliation", async (ClaimsPrincipal principal, StoreDbContext db, bool? onlyMismatches,
             CancellationToken ct) =>
         {

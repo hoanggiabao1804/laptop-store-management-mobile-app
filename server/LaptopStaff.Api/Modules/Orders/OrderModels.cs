@@ -20,10 +20,13 @@ public sealed record PaymentDto(Guid Id, PaymentMethod Method, PaymentRecordStat
     DateTimeOffset CreatedAt, Guid CreatedById, Guid? VerifiedById, DateTimeOffset? VerifiedAt, string? RejectReason,
     bool ManualConfirmation);
 
+public sealed record ApprovalSummaryDto(Guid Id, ApprovalStatus Status, int OrderVersion, long DiscountVnd, long ProposedTotalVnd,
+    string? ReviewNote, string? CloseReason);
+
 public sealed record OrderDto(
     Guid Id, string Code, int Version, OrderStatus Status, PaymentStatus PaymentStatus,
     Guid? CustomerId, string CustomerName, string? CustomerPhone,
-    IReadOnlyList<OrderLineDto> Items, long TotalVnd,
+    IReadOnlyList<OrderLineDto> Items, long SubtotalVnd, long DiscountVnd, long TotalVnd, ApprovalSummaryDto? Approval,
     Guid CreatedById, Guid SalesStaffId, Guid? AssignedToId,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? CompletedAt,
     DateTimeOffset? CancelledAt, string? CancelReason, IReadOnlyList<PaymentDto> Payments);
@@ -54,7 +57,10 @@ public static class OrderMapper
         o.Lines.OrderBy(l => l.Position).Select(l => new OrderLineDto(
             l.Id, l.SkuId, l.SkuCode, l.SkuName, l.ProductName, l.Quantity, l.UnitPriceVnd, l.LineTotalVnd,
             l.SerialTracked, l.WarrantyMonths, l.Serials.OrderBy(s => s.Serial).Select(s => s.Serial).ToList())).ToList(),
-        o.TotalVnd, o.CreatedById, o.SalesStaffId, o.AssignedToId,
+        o.SubtotalVnd, o.DiscountVnd, o.TotalVnd,
+        o.ApprovalRequests.OrderByDescending(a => a.CreatedAt).Select(a => new ApprovalSummaryDto(
+            a.Id, a.Status, a.OrderVersion, a.DiscountVnd, a.ProposedTotalVnd, a.ReviewNote, a.CloseReason)).FirstOrDefault(),
+        o.CreatedById, o.SalesStaffId, o.AssignedToId,
         o.CreatedAt, o.UpdatedAt, o.ConfirmedAt, o.CompletedAt, o.CancelledAt, o.CancelReason,
         o.Payments.OrderBy(p => p.CreatedAt).Select(p => new PaymentDto(
             p.Id, p.Method, p.Status, p.AmountVnd, p.CreatedAt, p.CreatedById, p.VerifiedById, p.VerifiedAt,

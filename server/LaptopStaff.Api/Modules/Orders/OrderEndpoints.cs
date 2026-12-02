@@ -15,7 +15,7 @@ public sealed record ReceiptPaymentDto(PaymentMethod Method, long AmountVnd, str
 
 public sealed record ReceiptDto(Guid OrderId, string OrderCode, string StoreName, string? StoreAddress, string SalesStaffName,
     string CustomerName, string? CustomerPhoneMasked, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt,
-    IReadOnlyList<ReceiptLineDto> Lines, long TotalVnd, ReceiptPaymentDto? Payment, string Note);
+    IReadOnlyList<ReceiptLineDto> Lines, long SubtotalVnd, long DiscountVnd, long TotalVnd, ReceiptPaymentDto? Payment, string Note);
 
 public static class OrderEndpoints
 {
@@ -58,6 +58,7 @@ public static class OrderEndpoints
             var orders = await query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Number)
                 .Skip((p - 1) * size).Take(size)
                 .Include(o => o.Customer).Include(o => o.Lines).ThenInclude(l => l.Serials).Include(o => o.Payments)
+                .Include(o => o.ApprovalRequests)
                 .AsSplitQuery()
                 .ToListAsync(ct);
             return new PagedResult<OrderDto>(orders.Select(OrderMapper.ToDto).ToList(), p, size, total);
@@ -127,10 +128,26 @@ public static class OrderEndpoints
                         l.Serials.OrderBy(s => s.Serial).Select(s => s.Serial).ToList(), l.WarrantyMonths,
                         l.WarrantyMonths > 0 ? delivered.ToOffset(Me.SalesAndWarrantyEndpoints.StoreOffset).AddMonths(l.WarrantyMonths) : null, l.WarrantyPolicy);
                 }).ToList(),
-                order.TotalVnd,
+                order.SubtotalVnd, order.DiscountVnd, order.TotalVnd,
                 payment is null ? null : new ReceiptPaymentDto(payment.Method, payment.AmountVnd, confirmer, payment.VerifiedAt, true),
                 "Phiếu bán hàng nội bộ, không thay thế hóa đơn điện tử.");
         }).WithSummary("Phiếu bán hàng nội bộ (không phải hóa đơn điện tử).");
+
+        group.MapGet("/{id:guid}/approval-requests", async (Guid id, ClaimsPrincipal principal, OrderService service, CancellationToken ct) =>
+            new { items = await service.ListOrderApprovalsAsync(Actor.From(principal), id, ct) })
+            .WithSummary("Lịch sử yêu cầu giảm giá của đơn.");
+
+        group.MapPost("/{id:guid}/approval-requests", async (Guid id, DiscountRequestInput request, ClaimsPrincipal principal,
+            OrderService service, CancellationToken ct) =>
+        {
+            var approval = await service.RequestDiscountAsync(Actor.From(principal), id, request, ct);
+            return Results.Created($"/orders/{id}/approval-requests/{approval.Id}", approval);
+        }).WithSummary("F16: xin quản lý duyệt giảm giá cho đơn nháp (tối đa 30%); gửi version đơn đang xem.");
+
+        group.MapPost("/{id:guid}/approval-requests/{requestId:guid}/cancel", (Guid id, Guid requestId, ClaimsPrincipal principal,
+            OrderService service, CancellationToken ct) =>
+            service.CancelDiscountRequestAsync(Actor.From(principal), id, requestId, ct))
+            .WithSummary("Rút yêu cầu giảm giá đang chờ hoặc đã duyệt nhưng chưa áp dụng.");
     }
 
     private static IResult Json(string json) => Results.Content(json, "application/json; charset=utf-8");

@@ -12,7 +12,7 @@ namespace LaptopStaff.Api.Modules.Orders;
 /// row (SELECT … FOR UPDATE), so payment, cancel, confirm and fulfill on the same order are serialized.
 /// Stock is changed with conditional UPDATEs so two orders can never reserve the last unit twice.
 /// </summary>
-public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvider clock)
+public sealed partial class OrderService(StoreDbContext db, AuditWriter audit, NotificationWriter notify, TimeProvider clock)
 {
     public const int MaxLines = 50;
     public const int MaxQuantity = 99;
@@ -57,6 +57,7 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
             RequireStatus(order, OrderStatus.Draft, "Chỉ sửa được đơn nháp.");
             order.CustomerId = customerId;
             ReplaceLines(order, lines);
+            CloseOpenApprovals(order, ApprovalStatus.Invalidated, "Đơn nháp đã được sửa sau khi gửi yêu cầu.");
             audit.Add(actor.UserId, "order", order.Id, "DRAFT_UPDATED");
             return Task.CompletedTask;
         }, ct);
@@ -78,7 +79,7 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
             }
 
             // The server price is authoritative; a draft never fixes the price.
-            var previousTotal = order.TotalVnd;
+            var previousTotal = order.SubtotalVnd;
             var changed = false;
             foreach (var line in order.Lines)
             {
@@ -86,20 +87,39 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
                 if (line.UnitPriceVnd != sku.PriceVnd) changed = true;
                 Snapshot(line, sku, line.Quantity);
             }
-            order.TotalVnd = Total(order.Lines);
-            if ((changed && request.AcceptedTotalVnd != order.TotalVnd) ||
-                (request.AcceptedTotalVnd is { } accepted && accepted != order.TotalVnd))
+            order.SubtotalVnd = Total(order.Lines);
+            order.DiscountVnd = 0;
+            order.TotalVnd = order.SubtotalVnd;
+            if (changed && request.AcceptedTotalVnd != order.SubtotalVnd)
             {
-                if (changed)
-                {
-                    // Persist the refreshed prices so GET /orders/{id} shows the new total to confirm.
-                    order.Version++;
-                    order.UpdatedAt = clock.GetUtcNow();
-                    audit.Add(actor.UserId, "order", order.Id, "PRICE_REFRESHED", null, new { previousTotal, newTotal = order.TotalVnd });
-                }
+                // Persist the refreshed prices so GET /orders/{id} shows the new total to confirm.
+                // An approved discount was made for the old prices and no longer applies.
+                order.Version++;
+                order.UpdatedAt = clock.GetUtcNow();
+                CloseOpenApprovals(order, ApprovalStatus.Invalidated, "Giá sản phẩm đã thay đổi trước khi xác nhận.");
+                audit.Add(actor.UserId, "order", order.Id, "PRICE_REFRESHED", null, new { previousTotal, newTotal = order.SubtotalVnd });
                 throw new CommitThenFail(ApiException.Conflict("PRICE_CHANGED",
                     "Giá đã thay đổi. Kiểm tra tổng tiền mới rồi xác nhận lại.",
-                    new { previousTotalVnd = previousTotal, newTotalVnd = order.TotalVnd, version = order.Version }));
+                    new { previousTotalVnd = previousTotal, newTotalVnd = order.SubtotalVnd, version = order.Version }));
+            }
+
+            // Apply an approved discount once, only if it was approved for exactly this order version and subtotal.
+            var approval = order.ApprovalRequests.SingleOrDefault(a => a.Status == ApprovalStatus.Approved);
+            if (approval is not null && approval.OrderVersion == order.Version && approval.SubtotalVnd == order.SubtotalVnd)
+            {
+                order.DiscountVnd = approval.DiscountVnd;
+                order.TotalVnd = order.SubtotalVnd - approval.DiscountVnd;
+                order.AppliedApprovalId = approval.Id;
+                approval.Status = ApprovalStatus.Applied;
+                approval.ClosedAt = clock.GetUtcNow();
+            }
+            CloseOpenApprovals(order, ApprovalStatus.Invalidated, "Đơn đã được xác nhận trước khi yêu cầu được duyệt hoặc nội dung đơn đã thay đổi.");
+
+            // acceptedTotalVnd may be either the catalog subtotal or the discounted total the staff member saw.
+            if (request.AcceptedTotalVnd is { } accepted && accepted != order.SubtotalVnd && accepted != order.TotalVnd)
+            {
+                throw ApiException.Conflict("PRICE_CHANGED", "Tổng tiền không khớp. Tải lại đơn và kiểm tra trước khi xác nhận.",
+                    new { previousTotalVnd = accepted, newTotalVnd = order.TotalVnd, version = order.Version });
             }
 
             // Reserve every line or none: any failure rolls the whole transaction back.
@@ -125,7 +145,8 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
 
             order.Status = OrderStatus.Confirmed;
             order.ConfirmedAt = clock.GetUtcNow();
-            audit.Add(actor.UserId, "order", order.Id, "CONFIRMED", null, new { order.TotalVnd });
+            audit.Add(actor.UserId, "order", order.Id, "CONFIRMED", null,
+                new { order.SubtotalVnd, order.DiscountVnd, order.TotalVnd, approvalId = order.AppliedApprovalId });
         }, ct);
 
     public Task<string> CancelAsync(Actor actor, Guid orderId, CancelRequest request, CancellationToken ct)
@@ -153,6 +174,7 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
             order.CancelledAt = now;
             order.CancelledById = actor.UserId;
             order.CancelReason = reason;
+            CloseOpenApprovals(order, ApprovalStatus.Invalidated, "Đơn đã bị hủy.");
             audit.Add(actor.UserId, "order", order.Id, "CANCELLED", reason);
         }, ct);
     }
@@ -368,6 +390,18 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
             }
             var previous = order.AssignedToId;
             order.AssignedToId = staffId;
+            // The approval is bound to the order version, which this change bumps.
+            CloseOpenApprovals(order, ApprovalStatus.Invalidated, "Đơn được giao lại sau khi gửi yêu cầu.");
+            if (staffId is { } to && to != previous)
+            {
+                notify.Add(to, NotificationType.OrderAssigned, $"Bạn được giao đơn {order.Code}",
+                    "Quản lý đã giao đơn này cho bạn xử lý.", order.Id);
+            }
+            if (previous is { } from && from != staffId)
+            {
+                notify.Add(from, NotificationType.OrderUnassigned, $"Đơn {order.Code} đã được giao cho người khác",
+                    "Bạn không còn là người xử lý đơn này.", order.Id);
+            }
             audit.Add(actor.UserId, "order", order.Id, "ASSIGNED", null, new { previous, assignedTo = staffId });
             return Task.CompletedTask;
         }, ct);
@@ -465,6 +499,7 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
         orders.Include(o => o.Customer)
             .Include(o => o.Lines).ThenInclude(l => l.Serials)
             .Include(o => o.Payments)
+            .Include(o => o.ApprovalRequests)
             .AsSplitQuery()
             .SingleOrDefaultAsync(o => o.Id == id, ct);
 
@@ -547,7 +582,9 @@ public sealed class OrderService(StoreDbContext db, AuditWriter audit, TimeProvi
             order.Lines.Add(line);
             if (db.Entry(order).State != EntityState.Added) db.OrderLines.Add(line);
         }
-        order.TotalVnd = Total(order.Lines);
+        order.SubtotalVnd = Total(order.Lines);
+        order.DiscountVnd = 0;
+        order.TotalVnd = order.SubtotalVnd;
     }
 
     /// <summary>Copies name, SKU, price and warranty into the line so catalog edits never rewrite history.</summary>

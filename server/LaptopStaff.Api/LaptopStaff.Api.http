@@ -76,6 +76,13 @@ Idempotency-Key: demo-fulfill-0001
 
 { "version": 3, "lines": [ { "skuId": "00000000-0000-0000-0000-000000000000", "serials": ["LTASUSVB15I50002"] } ] }
 
+### F16: ask for a discount on the draft (before confirm)
+POST {{host}}/orders/{{orderId}}/approval-requests
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "version": 1, "discountVnd": 500000, "reason": "Khách thân thiết" }
+
 ###
 GET {{host}}/orders/{{orderId}}/receipt
 Authorization: Bearer {{token}}
@@ -103,6 +110,21 @@ Authorization: Bearer {{managerToken}}
 
 ###
 GET {{host}}/admin/orders/stale?olderThanHours=24
+Authorization: Bearer {{managerToken}}
+
+### F16: pending discount requests (approve with the orderVersion and discountVnd shown)
+GET {{host}}/admin/approval-requests?status=PENDING
+Authorization: Bearer {{managerToken}}
+
+###
+POST {{host}}/admin/approval-requests/00000000-0000-0000-0000-000000000000/approve
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{ "orderVersion": 1, "discountVnd": 500000, "note": "Đồng ý" }
+
+### F17: inbox
+GET {{host}}/me/notifications?unreadOnly=true
 Authorization: Bearer {{managerToken}}
 
 ###

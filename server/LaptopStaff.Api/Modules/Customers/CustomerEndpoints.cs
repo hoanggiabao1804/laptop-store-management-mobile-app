@@ -86,6 +86,7 @@ public static class CustomerEndpoints
                 .Where(o => o.CustomerId == id)
                 .OrderByDescending(o => o.CreatedAt).Take(50)
                 .Include(o => o.Customer).Include(o => o.Lines).ThenInclude(l => l.Serials).Include(o => o.Payments)
+                .Include(o => o.ApprovalRequests)
                 .AsSplitQuery()
                 .ToListAsync(ct);
             return new { items = orders.Select(OrderMapper.ToDto).ToList() };
