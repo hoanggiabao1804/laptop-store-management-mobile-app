@@ -5,6 +5,7 @@ using LaptopStaff.Api.Modules.Auth;
 using LaptopStaff.Api.Modules.Catalog;
 using LaptopStaff.Api.Modules.Customers;
 using LaptopStaff.Api.Modules.Me;
+using LaptopStaff.Api.Modules.Notifications;
 using LaptopStaff.Api.Modules.Orders;
 using LaptopStaff.Api.Seed;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDbContext<StoreDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Store")));
 builder.Services.AddScoped<AuditWriter>();
+builder.Services.AddScoped<NotificationWriter>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<DemoSeeder>();
 builder.Services.AddStaffAuth(builder.Configuration, builder.Environment);
@@ -86,6 +88,7 @@ app.MapCatalog();
 app.MapCustomers();
 app.MapOrders();
 app.MapSalesAndWarranty();
+app.MapNotifications();
 app.MapAdmin();
 
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
