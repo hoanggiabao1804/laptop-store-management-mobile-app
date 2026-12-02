@@ -23,6 +23,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options) : D
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<DiscountApprovalRequest> ApprovalRequests => Set<DiscountApprovalRequest>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -32,6 +34,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options) : D
         builder.Properties<PaymentMethod>().HaveConversion<UpperSnakeEnumConverter<PaymentMethod>>().HaveMaxLength(32);
         builder.Properties<PaymentRecordStatus>().HaveConversion<UpperSnakeEnumConverter<PaymentRecordStatus>>().HaveMaxLength(32);
         builder.Properties<SerialStatus>().HaveConversion<UpperSnakeEnumConverter<SerialStatus>>().HaveMaxLength(32);
+        builder.Properties<ApprovalStatus>().HaveConversion<UpperSnakeEnumConverter<ApprovalStatus>>().HaveMaxLength(32);
+        builder.Properties<NotificationType>().HaveConversion<UpperSnakeEnumConverter<NotificationType>>().HaveMaxLength(32);
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -146,6 +150,8 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options) : D
             e.ToTable("orders", t =>
             {
                 t.HasCheckConstraint("ck_orders_total_non_negative", "total_vnd >= 0");
+                t.HasCheckConstraint("ck_orders_discount",
+                    "discount_vnd >= 0 AND discount_vnd <= subtotal_vnd AND total_vnd = subtotal_vnd - discount_vnd");
                 t.HasCheckConstraint("ck_orders_cancel_reason",
                     "status <> 'CANCELLED' OR (cancel_reason IS NOT NULL AND cancelled_at IS NOT NULL)");
                 t.HasCheckConstraint("ck_orders_completed_paid", "status <> 'COMPLETED' OR payment_status = 'PAID'");
@@ -166,6 +172,37 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options) : D
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Payments).WithOne().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.ApprovalRequests).WithOne(x => x.Order).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DiscountApprovalRequest>().WithMany().HasForeignKey(x => x.AppliedApprovalId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DiscountApprovalRequest>(e =>
+        {
+            e.ToTable("discount_approval_requests", t =>
+                t.HasCheckConstraint("ck_approval_discount_range", "discount_vnd > 0 AND discount_vnd < subtotal_vnd"));
+            e.Ignore(x => x.ProposedTotalVnd);
+            e.HasIndex(x => new { x.StoreId, x.Status });
+            // At most one open (pending or approved) request per order.
+            e.HasIndex(x => x.OrderId, "ux_approval_one_open_per_order").IsUnique().HasFilter("status IN ('PENDING', 'APPROVED')");
+            e.HasIndex(x => x.OrderId);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.Property(x => x.CloseReason).HasMaxLength(500);
+            e.HasOne(x => x.RequestedBy).WithMany().HasForeignKey(x => x.RequestedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ReviewedBy).WithMany().HasForeignKey(x => x.ReviewedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Store>().WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Notification>(e =>
+        {
+            e.ToTable("notifications");
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.HasIndex(x => new { x.UserId, x.ReadAt });
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Body).HasMaxLength(1000);
+            e.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DiscountApprovalRequest>().WithMany().HasForeignKey(x => x.ApprovalRequestId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<OrderLine>(e =>

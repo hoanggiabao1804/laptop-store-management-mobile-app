@@ -155,6 +155,100 @@ namespace LaptopStaff.Api.Data.Migrations
                     b.ToTable("customers", (string)null);
                 });
 
+            modelBuilder.Entity("LaptopStaff.Api.Data.DiscountApprovalRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("close_reason");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DiscountVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("discount_vnd");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<int>("OrderVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_version");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_id");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("review_note");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<long>("SubtotalVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("subtotal_vnd");
+
+                    b.HasKey("Id")
+                        .HasName("pk_discount_approval_requests");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_discount_approval_requests_order_id");
+
+                    b.HasIndex("RequestedById")
+                        .HasDatabaseName("ix_discount_approval_requests_requested_by_id");
+
+                    b.HasIndex("ReviewedById")
+                        .HasDatabaseName("ix_discount_approval_requests_reviewed_by_id");
+
+                    b.HasIndex("StoreId", "Status")
+                        .HasDatabaseName("ix_discount_approval_requests_store_id_status");
+
+                    b.HasIndex(new[] { "OrderId" }, "ux_approval_one_open_per_order")
+                        .IsUnique()
+                        .HasFilter("status IN ('PENDING', 'APPROVED')");
+
+                    b.ToTable("discount_approval_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_approval_discount_range", "discount_vnd > 0 AND discount_vnd < subtotal_vnd");
+                        });
+                });
+
             modelBuilder.Entity("LaptopStaff.Api.Data.IdempotencyRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -207,12 +301,79 @@ namespace LaptopStaff.Api.Data.Migrations
                     b.ToTable("idempotency_records", (string)null);
                 });
 
+            modelBuilder.Entity("LaptopStaff.Api.Data.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("type");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasIndex("ApprovalRequestId")
+                        .HasDatabaseName("ix_notifications_approval_request_id");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_notifications_order_id");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_notifications_user_id_created_at");
+
+                    b.HasIndex("UserId", "ReadAt")
+                        .HasDatabaseName("ix_notifications_user_id_read_at");
+
+                    b.ToTable("notifications", (string)null);
+                });
+
             modelBuilder.Entity("LaptopStaff.Api.Data.Order", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("AppliedApprovalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("applied_approval_id");
 
                     b.Property<Guid?>("AssignedToId")
                         .HasColumnType("uuid")
@@ -251,6 +412,10 @@ namespace LaptopStaff.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
 
+                    b.Property<long>("DiscountVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("discount_vnd");
+
                     b.Property<long>("Number")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
@@ -277,6 +442,10 @@ namespace LaptopStaff.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("store_id");
 
+                    b.Property<long>("SubtotalVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("subtotal_vnd");
+
                     b.Property<long>("TotalVnd")
                         .HasColumnType("bigint")
                         .HasColumnName("total_vnd");
@@ -292,6 +461,9 @@ namespace LaptopStaff.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_orders");
+
+                    b.HasIndex("AppliedApprovalId")
+                        .HasDatabaseName("ix_orders_applied_approval_id");
 
                     b.HasIndex("AssignedToId")
                         .HasDatabaseName("ix_orders_assigned_to_id");
@@ -323,6 +495,8 @@ namespace LaptopStaff.Api.Data.Migrations
                             t.HasCheckConstraint("ck_orders_cancel_reason", "status <> 'CANCELLED' OR (cancel_reason IS NOT NULL AND cancelled_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_orders_completed_paid", "status <> 'COMPLETED' OR payment_status = 'PAID'");
+
+                            t.HasCheckConstraint("ck_orders_discount", "discount_vnd >= 0 AND discount_vnd <= subtotal_vnd AND total_vnd = subtotal_vnd - discount_vnd");
 
                             t.HasCheckConstraint("ck_orders_total_non_negative", "total_vnd >= 0");
                         });
@@ -897,8 +1071,72 @@ namespace LaptopStaff.Api.Data.Migrations
                         .HasConstraintName("fk_customers_created_by_id");
                 });
 
+            modelBuilder.Entity("LaptopStaff.Api.Data.DiscountApprovalRequest", b =>
+                {
+                    b.HasOne("LaptopStaff.Api.Data.Order", "Order")
+                        .WithMany("ApprovalRequests")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_discount_approval_requests_order_id");
+
+                    b.HasOne("LaptopStaff.Api.Data.StaffUser", "RequestedBy")
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_discount_approval_requests_requested_by_id");
+
+                    b.HasOne("LaptopStaff.Api.Data.StaffUser", "ReviewedBy")
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_discount_approval_requests_reviewed_by_id");
+
+                    b.HasOne("LaptopStaff.Api.Data.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_discount_approval_requests_store_id");
+
+                    b.Navigation("Order");
+
+                    b.Navigation("RequestedBy");
+
+                    b.Navigation("ReviewedBy");
+                });
+
+            modelBuilder.Entity("LaptopStaff.Api.Data.Notification", b =>
+                {
+                    b.HasOne("LaptopStaff.Api.Data.DiscountApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_notifications_approval_request_id");
+
+                    b.HasOne("LaptopStaff.Api.Data.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_notifications_order_id");
+
+                    b.HasOne("LaptopStaff.Api.Data.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notifications_user_id");
+                });
+
             modelBuilder.Entity("LaptopStaff.Api.Data.Order", b =>
                 {
+                    b.HasOne("LaptopStaff.Api.Data.DiscountApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("AppliedApprovalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_orders_applied_approval_id");
+
                     b.HasOne("LaptopStaff.Api.Data.StaffUser", null)
                         .WithMany()
                         .HasForeignKey("AssignedToId")
@@ -1096,6 +1334,8 @@ namespace LaptopStaff.Api.Data.Migrations
 
             modelBuilder.Entity("LaptopStaff.Api.Data.Order", b =>
                 {
+                    b.Navigation("ApprovalRequests");
+
                     b.Navigation("Lines");
 
                     b.Navigation("Payments");

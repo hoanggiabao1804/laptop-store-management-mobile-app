@@ -12,6 +12,10 @@ public enum PaymentRecordStatus { Pending, Succeeded, Rejected }
 
 public enum SerialStatus { InStock, Sold }
 
+public enum ApprovalStatus { Pending, Approved, Rejected, Cancelled, Invalidated, Applied }
+
+public enum NotificationType { ApprovalRequested, ApprovalApproved, ApprovalRejected, OrderAssigned, OrderUnassigned }
+
 public sealed class Store
 {
     public Guid Id { get; set; }
@@ -135,7 +139,13 @@ public sealed class Order
     public Customer? Customer { get; set; }
     public OrderStatus Status { get; set; }
     public PaymentStatus PaymentStatus { get; set; }
+    /// <summary>Sum of line totals at current/snapshotted prices.</summary>
+    public long SubtotalVnd { get; set; }
+    /// <summary>Manager-approved discount, applied once at confirmation.</summary>
+    public long DiscountVnd { get; set; }
+    /// <summary>Amount to pay: SubtotalVnd − DiscountVnd.</summary>
     public long TotalVnd { get; set; }
+    public Guid? AppliedApprovalId { get; set; }
     public int Version { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -146,6 +156,7 @@ public sealed class Order
     public string? CancelReason { get; set; }
     public List<OrderLine> Lines { get; set; } = [];
     public List<Payment> Payments { get; set; } = [];
+    public List<DiscountApprovalRequest> ApprovalRequests { get; set; } = [];
 
     public string Code => $"DH{Number:D6}";
 }
@@ -215,4 +226,45 @@ public sealed class AuditLog
     public required string Action { get; set; }
     public string? Reason { get; set; }
     public string? DataJson { get; set; }
+}
+
+/// <summary>
+/// Discount request on a draft. Bound to the order version and subtotal it was made for: any later
+/// change to the order invalidates it, and an approved request is applied once, at confirmation.
+/// </summary>
+public sealed class DiscountApprovalRequest
+{
+    public Guid Id { get; set; }
+    public Guid OrderId { get; set; }
+    public Order? Order { get; set; }
+    public Guid StoreId { get; set; }
+    public Guid RequestedById { get; set; }
+    public StaffUser? RequestedBy { get; set; }
+    public int OrderVersion { get; set; }
+    public long SubtotalVnd { get; set; }
+    public long DiscountVnd { get; set; }
+    public required string Reason { get; set; }
+    public ApprovalStatus Status { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? ReviewedById { get; set; }
+    public StaffUser? ReviewedBy { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewNote { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
+    public string? CloseReason { get; set; }
+
+    public long ProposedTotalVnd => SubtotalVnd - DiscountVnd;
+}
+
+public sealed class Notification
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public NotificationType Type { get; set; }
+    public required string Title { get; set; }
+    public required string Body { get; set; }
+    public Guid? OrderId { get; set; }
+    public Guid? ApprovalRequestId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ReadAt { get; set; }
 }
