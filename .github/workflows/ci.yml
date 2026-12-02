@@ -18,6 +18,22 @@ jobs:
       - run: npm run lint
   server:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: laptop_staff
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U laptop_staff"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LAPTOPSTAFF_TEST_DB: Host=127.0.0.1;Port=5432;Database=postgres;Username=laptop_staff;Password=ci-only-password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -25,3 +41,9 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore LaptopStaff.slnx --locked-mode
       - run: dotnet build LaptopStaff.slnx --no-restore --configuration Release
+      - run: dotnet test LaptopStaff.slnx --no-build --configuration Release --logger "trx;LogFileName=api-tests.trx"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-test-results
+          path: tests/**/TestResults/*.trx
