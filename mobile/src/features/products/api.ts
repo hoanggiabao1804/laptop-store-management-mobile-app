@@ -1,28 +1,61 @@
 import { apiRequest } from '@/api/client';
 
-export type Sku = { id: string; name?: string; code?: string; serialTracked?: boolean };
+export type Sku = {
+  id: string;
+  name?: string;
+  code?: string;
+  serialTracked?: boolean;
+  priceVnd?: number;
+  available?: number;
+  warrantyMonths?: number;
+  warrantyPolicy?: string;
+  specs?: Record<string, string>;
+};
 export type Product = {
   id: string;
   name: string;
+  brand?: string;
   categoryName?: string;
+  categorySlug?: string;
   description?: string;
+  imageUrl?: string | null;
+  imageAlt?: string | null;
+  imageSourceUrl?: string | null;
   listPriceVnd?: number;
   salePriceVnd?: number;
+  maxPriceVnd?: number;
   available?: number;
   warrantyMonths?: number;
   skus?: Sku[];
 };
-
-type ProductsResponse = { items?: Product[]; products?: Product[]; data?: Product[] } | Product[];
-
-export async function getProducts(search = '', category = ''): Promise<Product[]> {
-  const params = new URLSearchParams();
-  if (search) params.set('search', search);
-  if (category) params.set('category', category);
-  const response = await apiRequest<ProductsResponse>(`/products${params.size ? `?${params}` : ''}`);
-  return Array.isArray(response) ? response : response.items ?? response.products ?? response.data ?? [];
+export type ProductPage = {
+  items: Product[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+export type Category = { id: string; name: string; slug: string };
+export function getCategories() {
+  return apiRequest<{ items: Category[] }>('/categories');
 }
-
+export function getProductPage(
+  search = '',
+  category = '',
+  page = 1,
+  inStock = false
+) {
+  const params = new URLSearchParams({ page: String(page), pageSize: '20' });
+  if (search.trim()) params.set('search', search.trim());
+  if (category) params.set('category', category);
+  if (inStock) params.set('inStock', 'true');
+  return apiRequest<ProductPage>(`/products?${params}`);
+}
+export async function getProducts(
+  search = '',
+  category = ''
+): Promise<Product[]> {
+  return (await getProductPage(search, category)).items;
+}
 export function getProduct(id: string) {
   return apiRequest<Product>(`/products/${encodeURIComponent(id)}`);
 }
