@@ -1,44 +1,203 @@
 import { useState } from 'react';
 import { Redirect, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { queryClient } from '@/api/query-client';
 import { createDraft, updateDraft } from '@/features/orders/api';
 import { useCart } from '@/features/orders/cart';
 import { useSessionStore } from '@/store/session';
-
+import {
+  Button,
+  ConfirmDialog,
+  Empty,
+  Header,
+  Icon,
+  IconButton,
+  Notice,
+  Screen,
+} from '@/components/ui';
+import { colors, money, ui } from '@/theme/tokens';
 export default function CartScreen() {
   const cart = useCart();
   const session = useSessionStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [remove, setRemove] = useState<string | null>(null);
   const save = async () => {
-    if (!cart.lines.length || cart.lines.some((line) => !Number.isSafeInteger(line.quantity) || line.quantity < 1)) { setError('Giỏ hàng cần ít nhất một SKU với số lượng hợp lệ.'); return; }
-    setBusy(true); setError('');
+    if (
+      !cart.lines.length ||
+      cart.lines.some(
+        (line) => !Number.isSafeInteger(line.quantity) || line.quantity < 1
+      )
+    ) {
+      setError('Giỏ hàng cần ít nhất một SKU với số lượng hợp lệ.');
+      return;
+    }
+    setBusy(true);
+    setError('');
     try {
-      const input = { customerId: cart.customerId, items: cart.lines.map(({ skuId, quantity }) => ({ skuId, quantity })) };
-      const result = cart.draftId ? await updateDraft(cart.draftId, { ...input, version: cart.version ?? undefined }) : await createDraft(input);
-      cart.markSaved(result); await queryClient.invalidateQueries({ queryKey: ['orders'] });
+      const input = {
+        customerId: cart.customerId,
+        items: cart.lines.map(({ skuId, quantity }) => ({ skuId, quantity })),
+      };
+      const result = cart.draftId
+        ? await updateDraft(cart.draftId, {
+            ...input,
+            version: cart.version ?? undefined,
+          })
+        : await createDraft(input);
+      cart.markSaved(result);
+      await queryClient.invalidateQueries({ queryKey: ['orders'] });
       router.push({ pathname: '/order/[id]', params: { id: result.id } });
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không lưu được nháp. Nội dung giỏ vẫn được giữ.'); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Không lưu được nháp. Nội dung giỏ vẫn được giữ.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
   if (!session.hydrated) return null;
   if (!session.accessToken) return <Redirect href="/login" />;
-  return <SafeAreaView style={styles.screen}><ScrollView contentContainerStyle={styles.content}>
-    <Pressable onPress={() => router.back()}><Text style={styles.link}>← Quay lại</Text></Pressable>
-    <Text style={styles.title}>Giỏ hàng {cart.draftId ? '· nháp đã lưu' : ''}</Text>
-    <Text>Khách: {cart.customerName}</Text>
-    <View style={styles.row}><Pressable onPress={() => router.push('/(tabs)/customers')}><Text style={styles.link}>Chọn khách</Text></Pressable><Pressable onPress={() => cart.chooseCustomer(null, 'Khách lẻ')}><Text style={styles.link}>Khách lẻ</Text></Pressable></View>
-    {cart.lines.length === 0 ? <Text>Giỏ trống. Chọn SKU trong phần Sản phẩm.</Text> : cart.lines.map((line) => <View key={line.skuId} style={styles.card}>
-      <Text style={styles.name}>{line.productName} · {line.skuCode}</Text>
-      <Text>Giá tham khảo: {new Intl.NumberFormat('vi-VN').format(line.displayPriceVnd)} đ. Giá chính thức do máy chủ tính khi xác nhận.</Text>
-      <View style={styles.row}><Pressable onPress={() => cart.quantity(line.skuId, line.quantity - 1)}><Text style={styles.link}>−</Text></Pressable>
-        <TextInput style={styles.input} keyboardType="number-pad" value={String(line.quantity)} onChangeText={(value) => cart.quantity(line.skuId, value === '' ? 0 : Number(value))} />
-        <Pressable onPress={() => cart.quantity(line.skuId, line.quantity + 1)}><Text style={styles.link}>＋</Text></Pressable></View>
-    </View>)}
-    {error ? <Text style={styles.error}>{error}</Text> : null}
-    <Pressable style={styles.button} disabled={busy || !cart.lines.length} onPress={() => void save()}>{busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Lưu đơn nháp</Text>}</Pressable>
-  </ScrollView></SafeAreaView>;
+  const total = cart.lines.reduce(
+    (sum, line) => sum + line.displayPriceVnd * line.quantity,
+    0
+  );
+  return (
+    <Screen>
+      <Header
+        title="Giỏ hàng"
+        back
+        subtitle={
+          cart.draftId
+            ? 'Đang chỉnh sửa đơn nháp đã lưu'
+            : 'Chọn cấu hình, kiểm tra số lượng và lưu đơn nháp.'
+        }
+      />
+      <View style={ui.card}>
+        <View style={ui.row}>
+          <Icon name="person-circle-outline" size={30} />
+          <View style={{ flex: 1 }}>
+            <Text style={ui.muted}>Khách hàng</Text>
+            <Text style={ui.heading}>{cart.customerName}</Text>
+          </View>
+        </View>
+        <View style={ui.between}>
+          <Button
+            label="Chọn khách"
+            variant="secondary"
+            onPress={() => router.push('/(tabs)/customers')}
+          />
+          <Button
+            label="Khách lẻ"
+            variant="ghost"
+            onPress={() => cart.chooseCustomer(null, 'Khách lẻ')}
+          />
+        </View>
+      </View>
+      {cart.lines.length === 0 ? (
+        <Empty
+          icon="bag-outline"
+          title="Giỏ hàng đang trống"
+          description="Chọn sản phẩm và cấu hình phù hợp để bắt đầu đơn hàng."
+          action="Chọn sản phẩm"
+          onAction={() => router.push('/(tabs)/products')}
+        />
+      ) : (
+        cart.lines.map((line) => (
+          <View key={line.skuId} style={ui.card}>
+            <View style={ui.between}>
+              <Text style={[ui.heading, { flex: 1 }]}>{line.productName}</Text>
+              <IconButton
+                icon="trash-outline"
+                label={`Bỏ ${line.productName} khỏi giỏ`}
+                onPress={() => setRemove(line.skuId)}
+              />
+            </View>
+            <Text selectable style={ui.muted}>
+              {line.skuCode}
+            </Text>
+            <Text style={ui.price}>{money(line.displayPriceVnd)}</Text>
+            <View style={ui.between}>
+              <View style={ui.row}>
+                <IconButton
+                  icon="remove"
+                  label="Giảm số lượng"
+                  onPress={() =>
+                    line.quantity > 1
+                      ? cart.quantity(line.skuId, line.quantity - 1)
+                      : setRemove(line.skuId)
+                  }
+                />
+                <Text
+                  accessibilityLabel={`Số lượng ${line.quantity}`}
+                  style={s.quantity}
+                >
+                  {line.quantity}
+                </Text>
+                <IconButton
+                  icon="add"
+                  label="Tăng số lượng"
+                  onPress={() => cart.quantity(line.skuId, line.quantity + 1)}
+                />
+              </View>
+              <Text style={ui.label}>
+                {money(line.displayPriceVnd * line.quantity)}
+              </Text>
+            </View>
+          </View>
+        ))
+      )}
+      {cart.lines.length ? (
+        <>
+          <Button
+            label="Thêm sản phẩm"
+            variant="secondary"
+            icon="add-outline"
+            onPress={() => router.push('/(tabs)/products')}
+          />
+          <View style={ui.card}>
+            <View style={ui.between}>
+              <Text style={ui.heading}>Tạm tính</Text>
+              <Text style={ui.price}>{money(total)}</Text>
+            </View>
+            <Text style={ui.muted}>
+              Giá và tồn kho sẽ được kiểm tra lại khi xác nhận đơn. Lưu nháp
+              chưa giữ hàng.
+            </Text>
+          </View>
+        </>
+      ) : null}
+      {error ? <Notice text={error} /> : null}
+      <Button
+        label="Lưu đơn nháp"
+        icon="save-outline"
+        busy={busy}
+        disabled={!cart.lines.length}
+        onPress={() => void save()}
+      />
+      <ConfirmDialog
+        visible={Boolean(remove)}
+        title="Bỏ sản phẩm khỏi giỏ?"
+        description={
+          cart.lines.find((line) => line.skuId === remove)?.productName ?? ''
+        }
+        confirmLabel="Bỏ khỏi giỏ"
+        onClose={() => setRemove(null)}
+        onConfirm={() => {
+          if (remove) cart.quantity(remove, 0);
+        }}
+      />
+    </Screen>
+  );
 }
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#f2f5fa' }, content: { padding: 20, gap: 14 }, title: { fontSize: 28, fontWeight: '700' }, card: { padding: 16, borderRadius: 14, backgroundColor: '#fff', gap: 10 }, name: { fontWeight: '700' }, row: { flexDirection: 'row', alignItems: 'center', gap: 18 }, input: { borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 8, width: 56, textAlign: 'center', height: 42 }, link: { color: '#2457c5', fontWeight: '700' }, button: { backgroundColor: '#2457c5', padding: 16, borderRadius: 12, alignItems: 'center' }, buttonText: { color: '#fff', fontWeight: '700' }, error: { color: '#b42318' } });
+const s = StyleSheet.create({
+  quantity: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.ink,
+    minWidth: 28,
+    textAlign: 'center',
+  },
+});
