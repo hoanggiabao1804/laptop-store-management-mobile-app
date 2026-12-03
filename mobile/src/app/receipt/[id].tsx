@@ -1,32 +1,133 @@
 import { useQuery } from '@tanstack/react-query';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 import { getReceipt } from '@/features/orders/api';
 import { useSessionStore } from '@/store/session';
+import { Badge, Empty, Header, Icon, Loading, Screen } from '@/components/ui';
+import { colors, money, ui } from '@/theme/tokens';
 
-const money = (value: number) => `${new Intl.NumberFormat('vi-VN').format(value)} đ`;
 export default function ReceiptScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { hydrated, accessToken } = useSessionStore();
-  const receipt = useQuery({ queryKey: ['receipt', id], queryFn: () => getReceipt(id), enabled: Boolean(id && accessToken) });
+  const receipt = useQuery({
+    queryKey: ['receipt', id],
+    queryFn: () => getReceipt(id),
+    enabled: Boolean(id && accessToken),
+  });
   if (!hydrated) return null;
   if (!accessToken) return <Redirect href="/login" />;
-  return <SafeAreaView style={styles.screen}><ScrollView contentContainerStyle={styles.content}>
-    <Pressable onPress={() => router.back()}><Text style={styles.link}>← Quay lại</Text></Pressable>
-    <Text style={styles.title}>Phiếu bán hàng nội bộ</Text>
-    {receipt.isLoading ? <ActivityIndicator /> : receipt.isError ? <View><Text style={styles.error}>{receipt.error.message}</Text><Pressable onPress={() => void receipt.refetch()}><Text style={styles.link}>Thử lại</Text></Pressable></View> : receipt.data ? <>
-      <View style={styles.card}><Text style={styles.heading}>{receipt.data.storeName}</Text><Text>{receipt.data.storeAddress}</Text><Text>Đơn: {receipt.data.orderCode}</Text><Text>Nhân viên: {receipt.data.salesStaffName}</Text><Text>Khách: {receipt.data.customerName} {receipt.data.customerPhoneMasked ?? ''}</Text><Text>Bàn giao: {receipt.data.completedAt ? new Date(receipt.data.completedAt).toLocaleString('vi-VN') : '—'}</Text></View>
-      {receipt.data.lines.map((line, index) => <View key={`${line.skuCode}-${index}`} style={styles.card}>
-        <Text style={styles.heading}>{line.productName} · {line.skuName}</Text><Text>{line.skuCode} × {line.quantity}</Text><Text>Đơn giá: {money(line.unitPriceVnd)} · Thành tiền: {money(line.lineTotalVnd)}</Text>
-        {line.serials.length ? <Text>Serial: {line.serials.join(', ')}</Text> : null}
-        <Text>Bảo hành: {line.warrantyMonths} tháng{line.warrantyEndsAt ? `, đến ${new Date(line.warrantyEndsAt).toLocaleDateString('vi-VN')}` : ''}</Text>
-        {line.warrantyPolicy ? <Text>{line.warrantyPolicy}</Text> : null}
-      </View>)}
-      <View style={styles.card}><Text>Tạm tính: {money(receipt.data.subtotalVnd)}</Text><Text>Giảm giá: {money(receipt.data.discountVnd)}</Text><Text style={styles.heading}>Tổng: {money(receipt.data.totalVnd)}</Text>
-        {receipt.data.payment ? <Text>Thanh toán: {receipt.data.payment.method} · {money(receipt.data.payment.amountVnd)}{receipt.data.payment.confirmedBy ? ` · ${receipt.data.payment.confirmedBy}` : ''}</Text> : null}</View>
-      <Text style={styles.note}>{receipt.data.note}</Text>
-    </> : null}
-  </ScrollView></SafeAreaView>;
+  const data = receipt.data;
+  return (
+    <Screen>
+      <Header
+        title="Phiếu bán hàng"
+        back
+        subtitle="Phiếu nội bộ lưu thông tin tại thời điểm bán."
+      />
+      {receipt.isLoading ? (
+        <Loading />
+      ) : receipt.isError ? (
+        <Empty
+          title="Chưa tải được phiếu"
+          description={receipt.error.message}
+          action="Thử lại"
+          onAction={() => void receipt.refetch()}
+        />
+      ) : data ? (
+        <>
+          <View style={s.receipt}>
+            <View style={ui.row}>
+              <Icon name="receipt-outline" size={32} />
+              <Text style={[ui.heading, { flex: 1 }]}>{data.storeName}</Text>
+            </View>
+            <Text style={ui.muted}>{data.storeAddress}</Text>
+            <View style={ui.between}>
+              <Text style={s.code}>#{data.orderCode}</Text>
+              <Badge value="COMPLETED" />
+            </View>
+            <View style={ui.divider} />
+            <Text style={ui.body}>Nhân viên: {data.salesStaffName}</Text>
+            <Text style={ui.body}>Khách hàng: {data.customerName}</Text>
+            {data.customerPhoneMasked ? (
+              <Text style={ui.muted}>{data.customerPhoneMasked}</Text>
+            ) : null}
+            <Text style={ui.muted}>
+              Bàn giao:{' '}
+              {data.completedAt
+                ? new Date(data.completedAt).toLocaleString('vi-VN')
+                : '—'}
+            </Text>
+          </View>
+          <Text style={ui.heading}>Sản phẩm đã bàn giao</Text>
+          {data.lines.map((line, index) => (
+            <View key={`${line.skuCode}-${index}`} style={ui.card}>
+              <Text style={ui.heading}>{line.productName}</Text>
+              <Text style={ui.body}>{line.skuName}</Text>
+              <Text selectable style={ui.muted}>
+                {line.skuCode}
+              </Text>
+              <View style={ui.between}>
+                <Text style={ui.body}>
+                  {line.quantity} × {money(line.unitPriceVnd)}
+                </Text>
+                <Text style={ui.price}>{money(line.lineTotalVnd)}</Text>
+              </View>
+              {line.serials.length ? (
+                <Text selectable style={ui.body}>
+                  Serial: {line.serials.join(', ')}
+                </Text>
+              ) : null}
+              <View style={ui.divider} />
+              <Text style={ui.label}>Bảo hành {line.warrantyMonths} tháng</Text>
+              {line.warrantyEndsAt ? (
+                <Text style={ui.body}>
+                  Đến{' '}
+                  {new Date(line.warrantyEndsAt).toLocaleDateString('vi-VN')}
+                </Text>
+              ) : null}
+              {line.warrantyPolicy ? (
+                <Text style={ui.muted}>{line.warrantyPolicy}</Text>
+              ) : null}
+            </View>
+          ))}
+          <View style={ui.card}>
+            <View style={ui.between}>
+              <Text style={ui.muted}>Tạm tính</Text>
+              <Text style={ui.body}>{money(data.subtotalVnd)}</Text>
+            </View>
+            <View style={ui.between}>
+              <Text style={ui.muted}>Giảm giá</Text>
+              <Text style={ui.body}>{money(data.discountVnd)}</Text>
+            </View>
+            <View style={ui.divider} />
+            <View style={ui.between}>
+              <Text style={ui.heading}>Tổng thanh toán</Text>
+              <Text style={ui.price}>{money(data.totalVnd)}</Text>
+            </View>
+            {data.payment ? (
+              <Text style={ui.muted}>
+                {data.payment.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'}:{' '}
+                {money(data.payment.amountVnd)}
+                {data.payment.confirmedBy
+                  ? ` · Xác nhận bởi ${data.payment.confirmedBy}`
+                  : ''}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={ui.muted}>{data.note}</Text>
+        </>
+      ) : null}
+    </Screen>
+  );
 }
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: '#f2f5fa' }, content: { padding: 20, gap: 14 }, title: { fontSize: 28, fontWeight: '700' }, card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, gap: 8 }, heading: { fontSize: 17, fontWeight: '700' }, link: { color: '#2457c5', fontWeight: '700' }, error: { color: '#b42318' }, note: { color: '#667085' } });
+const s = StyleSheet.create({
+  receipt: {
+    backgroundColor: colors.surface,
+    padding: 24,
+    borderRadius: 18,
+    gap: 12,
+    borderTopWidth: 4,
+    borderTopColor: colors.primary,
+  },
+  code: { fontSize: 22, fontWeight: '800', color: colors.ink },
+});
