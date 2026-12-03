@@ -52,6 +52,17 @@ Request mẫu: `server/LaptopStaff.Api/LaptopStaff.Api.http`.
 |             | `GET /admin/approval-requests?status=PENDING`, `POST /admin/approval-requests/{id}/approve` `{orderVersion, discountVnd, note?}`, `/reject` `{note}` | MANAGER/ADMIN, không tự duyệt yêu cầu của mình. |
 | Thông báo (F17) | `GET /me/notifications?unreadOnly&after&page&pageSize`, `POST /me/notifications/{id}/read`, `POST /me/notifications/read-all` | Polling, không push. Trả `unreadCount` và `serverTime`. |
 
+## Ảnh và cấu hình sản phẩm (response)
+
+`GET /products` và `GET /products/{id}` trả thêm `imageUrl`, `imageAlt`, `imageSourceUrl`
+(có thể null). URL ảnh và trang nguồn độc lập; client không dùng URL trang nguồn làm ảnh.
+Ảnh minh họa dòng sản phẩm, không đại diện chính xác cho mọi cấu hình/màu của SKU.
+Client dùng `expo-image`, placeholder khi URL thiếu hoặc tải thất bại; không chặn nghiệp vụ vì lỗi ảnh.
+
+`skus[]` gồm `priceVnd`, `available`, `warrantyMonths`, `warrantyPolicy`, `serialTracked`, `specs`.
+Giá hiển thị sau khi chọn cấu hình phải lấy từ `sku.priceVnd`; `salePriceVnd` của sản phẩm là giá thấp nhất.
+Danh sách mobile dùng bộ lọc server `search`, `category`, `inStock`, phân trang 20 mục và nút tải thêm.
+
 ## Đơn hàng (response)
 
 `Order`: `id`, `code`, `version`, `status`, `paymentStatus`, `customerId` (null = khách lẻ), `customerName`, `customerPhone`,

@@ -9,7 +9,7 @@ Khung ứng dụng nhân viên cửa hàng laptop theo kế hoạch 14 ngày.
 - `server/LaptopStaff.Api/`: ASP.NET Core 10, EF Core, PostgreSQL provider.
 - `infra/`: PostgreSQL 18 Docker Compose; `docs/`: tài liệu; `tests/`: kiểm thử.
 - Đã cài TanStack Query, Zustand, React Hook Form, Zod, SecureStore, Camera, development client.
-- UI ban đầu dùng component React Native; chưa chọn React Native Paper.
+- UI dùng component React Native, bộ màu/typography tại `mobile/src/theme/tokens.ts`, component dùng chung tại `src/components/`, Ionicons và `expo-image` cho ảnh từ URL public.
 
 ## Chạy backend
 
@@ -55,7 +55,7 @@ Thiếu `Jwt:SigningKey` thì Development tự sinh key tạm (token mất hiệ
 dotnet tool restore
 dotnet run --project server/LaptopStaff.Api -- db reset     # xóa, migrate, seed (chỉ Development hoặc Seed:AllowReset=true)
 dotnet run --project server/LaptopStaff.Api -- db migrate   # chỉ áp migration
-dotnet run --project server/LaptopStaff.Api -- db seed      # migrate + seed nếu database trống
+dotnet run --project server/LaptopStaff.Api -- db seed      # migrate + seed mới hoặc bổ sung ảnh còn thiếu
 dotnet ef migrations add <Ten> --project server/LaptopStaff.Api --output-dir Data/Migrations
 ```
 
@@ -65,6 +65,19 @@ một SKU hết hàng, MacBook tồn 1 để demo tranh món cuối), 10 khách,
 yêu cầu đã duyệt (đơn của B) để demo F16/F17. Tài khoản `staff.a`, `staff.b`, `manager`; mật khẩu mặc định
 `Demo@12345` (đổi bằng `Seed:DemoPassword`).
 
+20 sản phẩm demo có ảnh từ URL HTTPS public; không tải ảnh vào source hoặc database.
+Manifest và nguồn ảnh nằm tại `server/LaptopStaff.Api/Seed/product-images.json`.
+Chạy `db seed` trên database đang có dữ liệu sẽ chỉ bổ sung ảnh cho các SKU demo chưa có ảnh,
+giữ nguyên đơn hàng, khách hàng, giá và tồn kho. Ảnh đã có không bị ghi đè.
+Tên RAM demo cũ “Fury Beast” được sửa thành “Fury Impact” cho đúng loại SODIMM khi bổ sung ảnh lần đầu;
+snapshot trong đơn hàng cũ vẫn được giữ.
+
+Để cập nhật từ phiên bản trước, dừng API rồi chạy `dotnet run --project server/LaptopStaff.Api -- db seed`,
+sau đó khởi động API lại. Migration `ProductDemoImages` chỉ thêm các cột nullable
+`image_url`, `image_alt`, `image_source_url`. Không cần `db reset`.
+Ảnh minh họa dòng sản phẩm; cấu hình/giá/bảo hành lấy theo SKU. Khi nguồn ngoài không tải được,
+app hiển thị placeholder và vẫn cho phép tra cứu, chọn cấu hình.
+
 Backend: [ERD và quyền dữ liệu](docs/erd.md), [API contract](docs/api-contract.md), [kết quả kiểm thử](docs/test-results.md).
 
 ## Chạy mobile
@@ -73,9 +86,9 @@ Node 24 và npm 11 đã được kiểm tra. Dùng lockfile để cài lại:
 
 ```powershell
 cd mobile
-npm ci
+npm.cmd ci
 Copy-Item .env.example .env
-npm start
+npm.cmd start
 ```
 
 Sửa `EXPO_PUBLIC_API_URL` trong `mobile/.env`:
@@ -116,9 +129,12 @@ npx expo export --platform android
 
 ## Trạng thái
 
-Đã triển khai mobile shell, đăng nhập/phiên, hồ sơ, tra cứu sản phẩm/SKU, tra cứu khách, quét mã,
-so sánh và tra bảo hành. Luồng giỏ/đơn, thanh toán và bàn giao tiếp tục thuộc phần Bảo.
+Đã triển khai mobile shell, đăng nhập/phiên, hồ sơ, catalog có ảnh và bộ lọc danh mục/còn hàng,
+tra khách, tra mã SKU/barcode, chọn hai SKU để so sánh, tra bảo hành, giỏ/đơn nháp,
+thanh toán, bàn giao, phiếu bán hàng, duyệt giảm giá và thông báo.
+Giao diện dùng nền sáng, màu teal, nhãn trạng thái tiếng Việt; các thao tác hủy/thanh toán/bàn giao
+có bước xác nhận. Chọn cấu hình trong giỏ dùng đúng giá của SKU.
 Backend đã có auth/phiên, phân quyền đối tượng, sản phẩm, khách, đơn nháp/xác nhận/hủy, thanh toán, bàn giao serial,
 phiếu, tổng quan cá nhân, tra bảo hành, công cụ quản lý tối thiểu, duyệt giảm giá (F16), hộp thông báo polling (F17)
-và 32 integration test PostgreSQL.
+và 34 integration test PostgreSQL.
 Xem [kết quả thiết lập](docs/setup.md).

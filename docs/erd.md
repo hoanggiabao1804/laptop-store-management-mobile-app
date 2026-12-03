@@ -1,6 +1,6 @@
 # ERD, quyền dữ liệu và trạng thái — backend v0.1
 
-Nguồn sự thật là `server/LaptopStaff.Api/Data/` (entity + `StoreDbContext`) và migration `InitialSchema`.
+Nguồn sự thật là `server/LaptopStaff.Api/Data/` (entity + `StoreDbContext`) và các migration trong `Data/Migrations`.
 Tên bảng/cột dạng `snake_case`; enum lưu chuỗi `UPPER_SNAKE` giống JSON.
 
 ## Sơ đồ quan hệ
@@ -46,6 +46,15 @@ erDiagram
 | `audit_logs`          | actor, thời gian server, đối tượng, hành động, lý do, dữ liệu phụ (jsonb). Không chứa token/mật khẩu.          |
 
 Tiền là `bigint` VND (số nguyên), không dùng số thực.
+
+### Ảnh danh mục — ProductDemoImages
+
+`products` có ba cột nullable: `image_url varchar(2048)` (URL ảnh HTTPS),
+`image_alt varchar(300)` (mô tả ảnh), `image_source_url varchar(2048)` (trang nguồn tham khảo).
+Một ảnh đại diện thuộc cấp sản phẩm; các SKU dùng chung ảnh dòng sản phẩm và có cấu hình riêng.
+Không lưu binary, đường dẫn file local hoặc ảnh trên dòng đơn hàng. Phiếu bán hàng vẫn dùng snapshot nghiệp vụ.
+`CatalogImageSeeder` đọc manifest được nhúng trong assembly, chỉ bổ sung khi `image_url IS NULL`
+và mã SKU khớp catalog demo. Không gọi mạng trong quá trình seed.
 
 ## Quyền dữ liệu (kiểm tra ở API)
 

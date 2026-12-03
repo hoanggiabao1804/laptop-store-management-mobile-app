@@ -1,4 +1,31 @@
-# Kết quả kiểm thử backend — 03/12/2026
+# Kết quả kiểm thử — 03/12/2026
+
+## Cập nhật UX/UI và ảnh demo
+
+Môi trường đợt kiểm tra này: Windows, .NET SDK 10.0.401, PostgreSQL 18 độc lập của dự án, Expo SDK 58, Edge headless (Playwright).
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Backend Release | `dotnet test LaptopStaff.slnx --configuration Release --no-restore`: **34/34 đạt**, gồm 2 test mới cho metadata ảnh và seed bổ sung ảnh |
+| Schema | `dotnet ef migrations has-pending-model-changes --project server/LaptopStaff.Api --configuration Release --no-build`: không còn thay đổi model chưa có migration |
+| Nâng cấp dữ liệu | Migration `20261203020000_ProductDemoImages` thêm 3 cột nullable; bổ sung ảnh cho 20 sản phẩm demo trong database hiện có |
+| Tính lặp lại của seed | Test xác nhận không ghi đè ảnh đã có, không thay đổi đơn/khách/tồn kho; chạy lại seed trên database hiện tại không cần bổ sung ảnh |
+| Mobile | Typecheck và ESLint đạt |
+| Bundle | `npx.cmd expo export --platform web --platform android` thành công; đây là bundle JavaScript, **không phải APK** |
+| Trình duyệt | Đăng nhập thật; trang chủ; danh sách/chi tiết sản phẩm; chọn SKU Vivobook i7 và giỏ hiển thị 19.490.000 đ; tra khách; danh sách/chi tiết đơn; so sánh 2 SKU; hồ sơ |
+| Trạng thái và thao tác | Lọc danh mục/còn hàng; tìm kiếm rỗng và bỏ bộ lọc; khóa thêm SKU hết hàng; tra mã SKU thủ công; đóng hộp xác nhận và kiểm tra đơn vẫn là nháp; phiếu bán hàng; tra bảo hành; thông báo |
+| Lỗi và responsive | Giả lập ảnh không tải được vẫn dùng được chi tiết sản phẩm; giả lập API 503 rồi thử lại thành công; danh sách không tràn ngang tài liệu ở 320/768/1280 px |
+| Ảnh | 20 URL ảnh public tải được tại thời điểm kiểm tra; xem contact sheet để loại ảnh banner/placeholder |
+| Accessibility | Tên nút không chứa ký tự font icon; kiểm tra contrast các cặp màu chữ sử dụng đạt ít nhất 5,18:1; viền input 3,33:1 |
+
+Smoke test dùng bản web export với API thật. Các bước giả lập lỗi chỉ áp dụng trong trình duyệt kiểm thử. Không tạo/xác nhận/thanh toán đơn trong lần smoke UI này; các nghiệp vụ ghi dữ liệu được kiểm tra bằng integration test trên database tạm.
+
+Chưa xác minh camera, bàn phím và screen reader trên thiết bị Android/iOS thật; chưa build/cài APK. Ảnh từ website bên ngoài có thể thay đổi hoặc chặn hotlink về sau; giao diện đã có trạng thái thay thế. Ảnh là minh họa dòng sản phẩm, có thể khác màu/cấu hình SKU.
+
+
+Kiểm tra bổ sung sau khi khởi động lại Expo bằng `--clear`: các route `/home`, `/products`, `/orders` render trên Metro dev, không có lỗi JavaScript; API `/health/ready` trả `ready`, container database `laptop-staff-db-1` healthy.
+
+## Kết quả backend trước đợt cải tiến UI (lưu lịch sử)
 
 Phạm vi: integration test API (`tests/LaptopStaff.Api.Tests`) chạy với PostgreSQL 18 thật (mỗi lần chạy tạo database
 tạm, migrate, seed demo rồi xóa). Chưa bao gồm kiểm thử UI mobile, build APK hay máy thật (phần của Thắng/Bảo).
@@ -46,9 +73,6 @@ giao đúng → `COMPLETED`, phiếu, tra bảo hành A thấy/B 404, đối so�
 Lỗi tìm thấy và đã sửa: `/me/sales-summary` trả 500 do truyền mốc thời gian UTC+7 vào PostgreSQL (`timestamptz` chỉ
 nhận UTC) → đổi sang UTC.
 
-## Chưa kiểm thử / giới hạn
+## Giới hạn hiện tại
 
-- Chưa chạy trên điện thoại thật với APK; chưa có test UI (CACHE-01, BUILD-01 thuộc mobile).
-- F16/F17 mới có API; màn hình mobile cho nhân viên/quản lý (xin giảm giá, danh sách chờ duyệt, hộp thông báo) chưa làm.
-- F17 dùng polling, chưa có push notification.
-- CI đã thêm job PostgreSQL + `dotnet test` nhưng chưa chạy trên GitHub.
+Xem phạm vi và giới hạn của đợt kiểm tra UX/UI ở đầu tài liệu. F16/F17 đã có màn hình mobile; F17 vẫn dùng polling. CI chưa được xác minh trên GitHub.
