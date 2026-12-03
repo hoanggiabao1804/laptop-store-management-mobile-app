@@ -1,26 +1,34 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 import { login } from '@/features/auth/api';
 import { useSessionStore } from '@/store/session';
+import {
+  Button,
+  Field,
+  Icon,
+  IconButton,
+  Notice,
+  Screen,
+} from '@/components/ui';
+import { colors, ui } from '@/theme/tokens';
 
 const schema = z.object({
   username: z.string().trim().min(1, 'Nhập tên đăng nhập'),
   password: z.string().min(1, 'Nhập mật khẩu'),
 });
-
 export default function LoginScreen() {
-  const router = useRouter();
   const { hydrated, accessToken, login: saveSession } = useSessionStore();
   const [serverError, setServerError] = useState('');
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { username: '', password: '' } });
-
+  const [visible, setVisible] = useState(false);
+  const form = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { username: '', password: '' },
+  });
   if (hydrated && accessToken) return <Redirect href="/(tabs)/home" />;
-
   const submit = form.handleSubmit(async (values) => {
     setServerError('');
     try {
@@ -28,51 +36,129 @@ export default function LoginScreen() {
       await saveSession(result.accessToken, result.refreshToken, result.user);
       router.replace('/(tabs)/home');
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : 'Không thể đăng nhập.');
+      setServerError(
+        error instanceof Error ? error.message : 'Không thể đăng nhập.'
+      );
     }
   });
-
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.container}>
-        <Text style={styles.eyebrow}>LAPTOP STAFF</Text>
-        <Text style={styles.title}>Đăng nhập</Text>
-        <Controller control={form.control} name="username" render={({ field: { onChange, onBlur, value } }) => (
-          <View style={styles.field}>
-            <Text style={styles.label}>Tên đăng nhập</Text>
-            <TextInput style={styles.input} value={value} onChangeText={onChange} onBlur={onBlur}
-              autoCapitalize="none" autoCorrect={false} editable={!form.formState.isSubmitting} />
-            {form.formState.errors.username && <Text style={styles.fieldError}>{form.formState.errors.username.message}</Text>}
+    <Screen>
+      <View style={s.container}>
+        <View style={ui.row}>
+          <View style={s.mark}>
+            <Icon name="laptop-outline" color={colors.surface} size={26} />
           </View>
-        )} />
-        <Controller control={form.control} name="password" render={({ field: { onChange, onBlur, value } }) => (
-          <View style={styles.field}>
-            <Text style={styles.label}>Mật khẩu</Text>
-            <TextInput style={styles.input} value={value} onChangeText={onChange} onBlur={onBlur}
-              secureTextEntry editable={!form.formState.isSubmitting} />
-            {form.formState.errors.password && <Text style={styles.fieldError}>{form.formState.errors.password.message}</Text>}
+          <Text style={s.brand}>Laptop Staff</Text>
+        </View>
+        <View style={s.intro}>
+          <View style={s.symbol}>
+            <Icon name="storefront-outline" size={54} color={colors.onDark} />
           </View>
-        )} />
-        {serverError ? <Text accessibilityLiveRegion="polite" style={styles.error}>{serverError}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={form.formState.isSubmitting} onPress={() => { void submit(); }}
-          style={({ pressed }) => [styles.button, { opacity: pressed || form.formState.isSubmitting ? 0.6 : 1 }]}>
-          {form.formState.isSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Đăng nhập</Text>}
-        </Pressable>
+          <Text style={s.introTitle}>Sẵn sàng cho{'\n'}ca bán hàng.</Text>
+          <Text style={s.introText}>
+            Tra sản phẩm, tạo đơn và chăm sóc khách hàng ngay tại quầy.
+          </Text>
+        </View>
+        <View style={{ gap: 20 }}>
+          <View style={{ gap: 6 }}>
+            <Text accessibilityRole="header" style={ui.title}>
+              Đăng nhập
+            </Text>
+            <Text style={ui.muted}>Sử dụng tài khoản được cửa hàng cấp.</Text>
+          </View>
+          <Controller
+            control={form.control}
+            name="username"
+            render={({ field }) => (
+              <Field
+                label="Tên đăng nhập"
+                placeholder="Ví dụ: staff.a"
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="username"
+                editable={!form.formState.isSubmitting}
+                error={form.formState.errors.username?.message}
+              />
+            )}
+          />
+          <View style={{ gap: 8 }}>
+            <Controller
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <Field
+                  label="Mật khẩu"
+                  placeholder="Nhập mật khẩu của bạn"
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  secureTextEntry={!visible}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  editable={!form.formState.isSubmitting}
+                  onSubmitEditing={() => void submit()}
+                  returnKeyType="go"
+                  error={form.formState.errors.password?.message}
+                />
+              )}
+            />
+            <View style={[ui.row, { justifyContent: 'flex-end' }]}>
+              <Text style={ui.muted}>
+                {visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              </Text>
+              <IconButton
+                icon={visible ? 'eye-off-outline' : 'eye-outline'}
+                label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                onPress={() => setVisible(!visible)}
+              />
+            </View>
+          </View>
+          {serverError ? <Notice text={serverError} /> : null}
+          <Button
+            label="Đăng nhập"
+            icon="arrow-forward"
+            busy={form.formState.isSubmitting}
+            onPress={() => void submit()}
+          />
+          <Text style={[ui.muted, { textAlign: 'center' }]}>
+            Quên mật khẩu? Liên hệ quản lý cửa hàng.
+          </Text>
+        </View>
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f2f5fa' },
-  container: { flex: 1, justifyContent: 'center', width: '100%', maxWidth: 480, alignSelf: 'center', padding: 24, gap: 18 },
-  eyebrow: { color: '#2457c5', fontWeight: '800', letterSpacing: 2 },
-  title: { fontSize: 32, fontWeight: '700', color: '#14213d' },
-  field: { gap: 7 },
-  label: { color: '#344054', fontWeight: '600' },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#d0d5dd', borderRadius: 12, paddingHorizontal: 14, height: 52, color: '#101828' },
-  fieldError: { color: '#b42318' },
-  error: { color: '#b42318', backgroundColor: '#fee4e2', borderRadius: 10, padding: 12 },
-  button: { height: 52, backgroundColor: '#2457c5', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+const s = StyleSheet.create({
+  container: {
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    gap: 28,
+    paddingTop: 12,
+  },
+  mark: { padding: 10, borderRadius: 14, backgroundColor: colors.primary },
+  brand: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.ink,
+    letterSpacing: -0.6,
+  },
+  intro: {
+    backgroundColor: colors.dark,
+    padding: 24,
+    borderRadius: 24,
+    gap: 12,
+  },
+  symbol: { alignSelf: 'flex-end', marginBottom: -24 },
+  introTitle: {
+    color: colors.surface,
+    fontSize: 30,
+    lineHeight: 38,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+  },
+  introText: { color: colors.onDark, lineHeight: 22, fontSize: 15 },
 });
