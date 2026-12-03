@@ -13,7 +13,7 @@ public sealed record SkuDto(Guid Id, string Code, string? Barcode, string Name, 
 
 public sealed record ProductDto(Guid Id, string Name, string? Brand, Guid CategoryId, string CategoryName, string CategorySlug,
     string? Description, long ListPriceVnd, long SalePriceVnd, long MaxPriceVnd, int Available, int WarrantyMonths,
-    IReadOnlyList<SkuDto> Skus);
+    IReadOnlyList<SkuDto> Skus, string? ImageUrl, string? ImageAlt, string? ImageSourceUrl);
 
 public sealed record AvailabilityDto(Guid SkuId, string Code, int OnHand, int Reserved, int Available, bool IsActive);
 
@@ -122,7 +122,8 @@ public static class CatalogEndpoints
         var minPrice = skus.Count > 0 ? skus.Min(s => s.PriceVnd) : 0;
         return new ProductDto(product.Id, product.Name, product.Brand, product.CategoryId, product.Category!.Name,
             product.Category.Slug, product.Description, minPrice, minPrice, skus.Count > 0 ? skus.Max(s => s.PriceVnd) : 0,
-            skus.Sum(s => s.Available), skus.Count > 0 ? skus.Max(s => s.WarrantyMonths) : 0, skus);
+            skus.Sum(s => s.Available), skus.Count > 0 ? skus.Max(s => s.WarrantyMonths) : 0, skus,
+            product.ImageUrl, product.ImageAlt, product.ImageSourceUrl);
     }
 
     private static SkuDto ToDto(Sku sku, IReadOnlyDictionary<Guid, int> stock) =>

@@ -71,6 +71,9 @@ public sealed class Product
     public required string Name { get; set; }
     public string? Brand { get; set; }
     public string? Description { get; set; }
+    public string? ImageUrl { get; set; }
+    public string? ImageAlt { get; set; }
+    public string? ImageSourceUrl { get; set; }
     public bool IsActive { get; set; } = true;
     public List<Sku> Skus { get; set; } = [];
 }

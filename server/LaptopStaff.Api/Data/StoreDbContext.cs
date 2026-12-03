@@ -86,6 +86,9 @@ public sealed class StoreDbContext(DbContextOptions<StoreDbContext> options) : D
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Brand).HasMaxLength(100);
             e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.ImageUrl).HasMaxLength(2048);
+            e.Property(x => x.ImageAlt).HasMaxLength(300);
+            e.Property(x => x.ImageSourceUrl).HasMaxLength(2048);
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         });
 
