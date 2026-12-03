@@ -36,7 +36,8 @@ public sealed class DemoSeeder(StoreDbContext db, IPasswordHasher<StaffUser> has
     {
         if (await db.Stores.AnyAsync(ct))
         {
-            logger.LogInformation("Seed skipped: database already has data.");
+            var updated = await CatalogImageSeeder.ApplyAsync(db, ct);
+            logger.LogInformation("Existing demo data preserved; added missing images to {Count} products.", updated);
             return false;
         }
 
@@ -109,6 +110,8 @@ public sealed class DemoSeeder(StoreDbContext db, IPasswordHasher<StaffUser> has
         db.Customers.AddRange(customers);
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
+
+        await CatalogImageSeeder.ApplyAsync(db, ct);
 
         await SeedOrdersAsync(clock, realNow, skus.ToDictionary(k => k.Key, v => v.Value.Id), customers.Select(c => c.Id).ToList(), ct);
         logger.LogInformation("Demo data seeded: {Products} products, {Customers} customers, 20 orders.", Catalog().Count(), customers.Count);
@@ -274,7 +277,7 @@ public sealed class DemoSeeder(StoreDbContext db, IPasswordHasher<StaffUser> has
             new SkuSeed("MH-DELL-P2425", "24\" FHD IPS 100Hz", 4_290_000, 3_400_000, 36, true, 6, S("Kích thước", "23.8\"", "Độ phân giải", "1920x1080", "Tấm nền", "IPS", "Tần số", "100Hz")));
         yield return new("man-hinh", "LG 27UL500 27 inch 4K", "LG", "Màn hình 4K HDR10 cho đồ họa.",
             new SkuSeed("MH-LG-27UL", "27\" 4K IPS", 7_490_000, 6_100_000, 24, true, 3, S("Kích thước", "27\"", "Độ phân giải", "3840x2160", "Tấm nền", "IPS", "HDR", "HDR10")));
-        yield return new("linh-kien", "RAM Kingston Fury Beast DDR4", "Kingston", "RAM nâng cấp cho laptop/PC.",
+        yield return new("linh-kien", "RAM Kingston Fury Impact DDR4", "Kingston", "RAM SODIMM nâng cấp cho laptop.",
             new SkuSeed("LK-KIN-RAM16", "16GB DDR4 3200 SODIMM", 1_090_000, 820_000, 36, false, 15, S("Dung lượng", "16GB", "Chuẩn", "DDR4 3200MHz", "Dạng", "SODIMM")));
         yield return new("linh-kien", "SSD Samsung 990 EVO", "Samsung", "SSD NVMe PCIe 4.0 tốc độ cao.",
             new SkuSeed("LK-SAM-SSD1T", "1TB NVMe PCIe 4.0", 2_390_000, 1_900_000, 60, false, 8, S("Dung lượng", "1TB", "Chuẩn", "M.2 2280 NVMe PCIe 4.0", "Đọc", "5000MB/s")));
