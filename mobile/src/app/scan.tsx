@@ -1,56 +1,137 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { apiRequest } from '@/api/client';
+import { Button, Field, Header, Icon, Notice, Screen } from '@/components/ui';
+import { colors, ui } from '@/theme/tokens';
 export default function ScanScreen() {
-  const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [scanned, setScanned] = useState(false);
-
-  const openCode = (value: string) => {
-    const cleaned = value.trim();
-    if (cleaned) router.push({ pathname: '/product/[id]', params: { id: cleaned } });
-  };
-
-  if (!permission) return <SafeAreaView style={styles.screen}><Text style={styles.body}>Đang kiểm tra quyền camera...</Text></SafeAreaView>;
-  if (!permission.granted) return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.permission}>
-        <Text style={styles.title}>Quyền camera</Text>
-        <Text style={styles.body}>Cho phép truy cập camera để quét mã SKU hoặc nhập tay nếu thiết bị không hỗ trợ.</Text>
-        <Pressable style={styles.primary} onPress={requestPermission}><Text style={styles.primaryText}>Cho phép camera</Text></Pressable>
-      </View>
-    </SafeAreaView>
+  const [focused, setFocused] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, [])
   );
-
+  const openCode = async (value: string) => {
+    if (!value.trim() || lock.current) return;
+    lock.current = true;
+    setScanned(true);
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiRequest<{ productId: string }>(
+        `/skus/lookup?code=${encodeURIComponent(value.trim())}`
+      );
+      router.push({
+        pathname: '/product/[id]',
+        params: { id: result.productId },
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không tìm thấy mã sản phẩm.');
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  };
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.top}><Pressable onPress={() => router.back()}><Text style={styles.back}>← Quay lại</Text></Pressable></View>
-      <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr', 'ean13', 'ean8', 'code128'] }}
-        onBarcodeScanned={scanned ? undefined : ({ data }) => { setScanned(true); openCode(data); }} />
-      <View style={styles.footer}>
-        {scanned && <Pressable onPress={() => setScanned(false)}><Text style={styles.back}>Quét lại</Text></Pressable>}
-        <Text style={styles.label}>Hoặc nhập mã SKU/serial</Text>
-        <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Nhập mã..." autoCapitalize="none" />
-        <Pressable style={styles.primary} onPress={() => openCode(code)}><Text style={styles.primaryText}>Tra mã</Text></Pressable>
+    <Screen>
+      <Header
+        title="Quét mã sản phẩm"
+        back
+        subtitle="Quét barcode hoặc nhập mã SKU để mở sản phẩm."
+      />
+      {Platform.OS !== 'web' && permission?.granted && focused ? (
+        <View style={s.cameraFrame}>
+          <CameraView
+            style={s.camera}
+            barcodeScannerSettings={{
+              barcodeTypes: ['qr', 'ean13', 'ean8', 'code128'],
+            }}
+            onBarcodeScanned={
+              scanned
+                ? undefined
+                : ({ data }) => {
+                    setCode(data);
+                    void openCode(data);
+                  }
+            }
+          />
+        </View>
+      ) : (
+        <View style={[ui.card, { alignItems: 'center' }]}>
+          <Icon name="scan-outline" size={64} />
+          <Text style={[ui.muted, { textAlign: 'center' }]}>
+            {Platform.OS === 'web'
+              ? 'Trên trình duyệt, nhập mã SKU hoặc dùng máy quét mã vạch như bàn phím.'
+              : 'Camera dùng để đọc mã sản phẩm. Bạn vẫn có thể nhập mã bên dưới.'}
+          </Text>
+          {Platform.OS !== 'web' ? (
+            <Button
+              label={
+                permission?.canAskAgain === false
+                  ? 'Mở cài đặt camera'
+                  : 'Cho phép camera'
+              }
+              variant="secondary"
+              onPress={() => {
+                void (
+                  permission?.canAskAgain === false
+                    ? Linking.openSettings()
+                    : requestPermission()
+                ).catch(() =>
+                  setError(
+                    'Chưa mở được quyền camera. Bạn có thể nhập mã bên dưới.'
+                  )
+                );
+              }}
+            />
+          ) : null}
+        </View>
+      )}
+      {scanned ? (
+        <Button
+          label="Quét lại"
+          variant="secondary"
+          disabled={busy}
+          onPress={() => {
+            setScanned(false);
+            setError('');
+          }}
+        />
+      ) : null}
+      <View style={ui.card}>
+        <Field
+          label="Mã SKU hoặc barcode"
+          placeholder="Ví dụ: LT-ASUS-VB15-I5"
+          value={code}
+          onChangeText={setCode}
+          autoCapitalize="characters"
+          onSubmitEditing={() => void openCode(code)}
+        />
+        <Button
+          label="Tra mã sản phẩm"
+          icon="search-outline"
+          busy={busy}
+          disabled={!code.trim()}
+          onPress={() => void openCode(code)}
+        />
       </View>
-    </SafeAreaView>
+      {error ? <Notice text={error} /> : null}
+    </Screen>
   );
 }
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f2f5fa' },
-  top: { padding: 12 },
-  back: { color: '#2457c5', fontWeight: '700' },
-  camera: { height: 320, width: '100%' },
-  footer: { padding: 16, gap: 10 },
-  label: { color: '#344054', fontWeight: '600' },
-  input: { height: 48, borderWidth: 1, borderColor: '#d0d5dd', backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 14 },
-  primary: { height: 48, backgroundColor: '#2457c5', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontWeight: '700' },
-  permission: { flex: 1, justifyContent: 'center', padding: 24, gap: 16 },
-  title: { fontSize: 28, fontWeight: '700', color: '#14213d' },
-  body: { color: '#475467', lineHeight: 24 },
+const s = StyleSheet.create({
+  cameraFrame: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: colors.dark,
+  },
+  camera: { height: 300, width: '100%' },
 });

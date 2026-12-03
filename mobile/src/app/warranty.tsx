@@ -1,48 +1,122 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { router } from 'expo-router';
+import { Text, View } from 'react-native';
 import { apiRequest } from '@/api/client';
-
+import {
+  Badge,
+  Button,
+  Empty,
+  Field,
+  Header,
+  Icon,
+  Notice,
+  Screen,
+} from '@/components/ui';
+import { ui } from '@/theme/tokens';
+type Warranty = {
+  serial: string;
+  productName: string;
+  skuName: string;
+  skuCode: string;
+  orderId: string;
+  orderCode: string;
+  customerName: string;
+  deliveredAt: string;
+  warrantyMonths: number;
+  warrantyEndsAt: string;
+  status: string;
+  daysRemaining: number;
+  warrantyPolicy?: string;
+};
+const date = (value: string) => new Date(value).toLocaleDateString('vi-VN');
 export default function WarrantyScreen() {
-  const router = useRouter();
   const [serial, setSerial] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [result, setResult] = useState<Warranty | null>(null);
   const lookup = async () => {
-    setLoading(true); setError(''); setResult(null);
-    try { setResult(await apiRequest(`/warranties/lookup?serial=${encodeURIComponent(serial.trim())}`)); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Không thể tra bảo hành.'); }
-    finally { setLoading(false); }
+    setLoading(true);
+    setError('');
+    setResult(null);
+    try {
+      setResult(
+        await apiRequest<Warranty>(
+          `/warranties/lookup?serial=${encodeURIComponent(serial.trim())}`
+        )
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không thể tra bảo hành.');
+    } finally {
+      setLoading(false);
+    }
   };
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.top}><Pressable onPress={() => router.back()}><Text style={styles.back}>← Quay lại</Text></Pressable></View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Tra cứu bảo hành</Text>
-        <TextInput style={styles.input} value={serial} onChangeText={setSerial} placeholder="Nhập serial" autoCapitalize="characters" />
-        <Pressable style={styles.primary} onPress={lookup} disabled={loading || !serial.trim()}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Tra cứu</Text>}
-        </Pressable>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {result ? <View style={styles.card}>{Object.entries(result).map(([key, value]) =>
-          <Text key={key} style={styles.body}><Text style={styles.key}>{key}: </Text>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</Text>)}</View> : null}
-      </ScrollView>
-    </SafeAreaView>
+    <Screen>
+      <Header
+        title="Tra cứu bảo hành"
+        back
+        subtitle="Kiểm tra thời hạn bảo hành từ số serial đã bàn giao."
+      />
+      <View style={ui.card}>
+        <Field
+          label="Số serial sản phẩm"
+          value={serial}
+          onChangeText={setSerial}
+          placeholder="Nhập serial trên sản phẩm"
+          autoCapitalize="characters"
+        />
+        <Button
+          label="Kiểm tra bảo hành"
+          icon="search-outline"
+          busy={loading}
+          disabled={!serial.trim()}
+          onPress={() => void lookup()}
+        />
+      </View>
+      {error ? <Notice text={error} /> : null}
+      {result ? (
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <Icon name="shield-checkmark-outline" />
+            <Text style={ui.heading}>{result.productName}</Text>
+          </View>
+          <Badge
+            value={result.status === 'ACTIVE' ? 'IN_STOCK' : 'OUT_OF_STOCK'}
+            label={
+              result.status === 'ACTIVE'
+                ? `Còn bảo hành · ${result.daysRemaining} ngày`
+                : 'Đã hết bảo hành'
+            }
+          />
+          <Text style={ui.body}>{result.skuName}</Text>
+          <Text selectable style={ui.muted}>
+            Serial: {result.serial}
+          </Text>
+          <View style={ui.divider} />
+          <Text style={ui.body}>Khách hàng: {result.customerName}</Text>
+          <Text style={ui.body}>Ngày bàn giao: {date(result.deliveredAt)}</Text>
+          <Text style={ui.body}>
+            Hạn bảo hành: {date(result.warrantyEndsAt)}
+          </Text>
+          <Text style={ui.body}>{result.warrantyPolicy}</Text>
+          <Button
+            label={`Xem đơn ${result.orderCode}`}
+            variant="secondary"
+            onPress={() =>
+              router.push({
+                pathname: '/order/[id]',
+                params: { id: result.orderId },
+              })
+            }
+          />
+        </View>
+      ) : !loading && !error ? (
+        <Empty
+          icon="shield-checkmark-outline"
+          title="Theo dõi sau bán hàng"
+          description="Kết quả hiển thị sản phẩm, ngày bàn giao và chính sách bảo hành trong các đơn bạn được phép xem."
+        />
+      ) : null}
+    </Screen>
   );
 }
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f2f5fa' },
-  top: { padding: 12 },
-  back: { color: '#2457c5', fontWeight: '700' },
-  content: { padding: 20, gap: 12 },
-  title: { fontSize: 28, fontWeight: '700', color: '#14213d' },
-  input: { height: 48, borderWidth: 1, borderColor: '#d0d5dd', backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 14 },
-  primary: { height: 48, backgroundColor: '#2457c5', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontWeight: '700' },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, gap: 8 },
-  body: { color: '#475467', lineHeight: 22 },
-  key: { fontWeight: '700', color: '#344054' },
-  error: { color: '#b42318' },
-});

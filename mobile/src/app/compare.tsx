@@ -1,56 +1,183 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getProduct } from '@/features/products/api';
-
+import {
+  getProductPage,
+  type Product,
+  type Sku,
+} from '@/features/products/api';
+import { ProductImage } from '@/components/product-image';
+import { Button, Empty, Field, Header, Loading } from '@/components/ui';
+import { colors, money, ui } from '@/theme/tokens';
+type Choice = { product: Product; sku: Sku };
 export default function CompareScreen() {
-  const router = useRouter();
-  const [ids, setIds] = useState(['', '']);
-  const [submitted, setSubmitted] = useState(['', '']);
-  const first = useQuery({ queryKey: ['compare', submitted[0]], queryFn: () => getProduct(submitted[0]), enabled: Boolean(submitted[0]) });
-  const second = useQuery({ queryKey: ['compare', submitted[1]], queryFn: () => getProduct(submitted[1]), enabled: Boolean(submitted[1]) });
-
+  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');
+  const [choices, setChoices] = useState<Choice[]>([]);
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const products = useQuery({
+    queryKey: ['compare-products', term],
+    queryFn: () => getProductPage(term),
+    enabled: choices.length < 2,
+  });
+  const specs = [
+    ...new Set(
+      choices.flatMap((choice) => Object.keys(choice.sku.specs ?? {}))
+    ),
+  ];
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.top}><Pressable onPress={() => router.back()}><Text style={styles.back}>← Quay lại</Text></Pressable></View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>So sánh SKU</Text>
-        {ids.map((id, index) =>
-          <TextInput key={index} style={styles.input} value={id} onChangeText={(value) => setIds((current) => current.map((item, i) => i === index ? value : item))}
-            placeholder={`Mã sản phẩm ${index + 1}`} autoCapitalize="none" />)}
-        <Pressable style={styles.primary} onPress={() => setSubmitted([...ids])}><Text style={styles.primaryText}>So sánh</Text></Pressable>
-        {first.isLoading || second.isLoading ? <ActivityIndicator /> : (
-          <View style={styles.row}>
-            {[first, second].map((item, index) => <View key={index} style={styles.column}>
-              {item.isError ? <Text style={styles.error}>{item.error.message}</Text> : item.data ? <>
-                <Text style={styles.name}>{item.data.name}</Text>
-                <Text style={styles.price}>{new Intl.NumberFormat('vi-VN').format(item.data.salePriceVnd ?? item.data.listPriceVnd ?? 0)} đ</Text>
-                <Text style={styles.body}>Tồn: {item.data.available ?? '—'}</Text>
-                <Text style={styles.body}>Bảo hành: {item.data.warrantyMonths ?? '—'} tháng</Text>
-                {item.data.description ? <Text style={styles.body}>{item.data.description}</Text> : null}
-              </> : <Text style={styles.body}>Chưa có dữ liệu</Text>}
-            </View>)}
+    <SafeAreaView style={ui.screen}>
+      <FlatList
+        contentContainerStyle={ui.content}
+        data={choices.length < 2 ? (products.data?.items ?? []) : []}
+        keyExtractor={(product) => product.id}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={{ gap: 20 }}>
+            <Header
+              title="So sánh cấu hình"
+              back
+              subtitle="Chọn hai SKU để đối chiếu giá, tồn kho và thông số."
+            />
+            {choices.length ? (
+              <ScrollView horizontal contentContainerStyle={{ gap: 12 }}>
+                {choices.map((choice) => (
+                  <View key={choice.sku.id} style={[ui.card, { width: 230 }]}>
+                    <ProductImage
+                      uri={choice.product.imageUrl}
+                      name={choice.product.name}
+                    />
+                    <Text style={ui.heading}>{choice.product.name}</Text>
+                    <Text style={ui.muted}>{choice.sku.name}</Text>
+                    <Button
+                      label="Bỏ lựa chọn"
+                      variant="ghost"
+                      onPress={() =>
+                        setChoices(
+                          choices.filter(
+                            (item) => item.sku.id !== choice.sku.id
+                          )
+                        )
+                      }
+                    />
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+            {choices.length === 2 ? (
+              <>
+                <Text style={ui.heading}>Đối chiếu hai cấu hình</Text>
+                <Text style={ui.muted}>Vuốt ngang để xem đầy đủ bảng.</Text>
+                <ScrollView horizontal>
+                  <View style={s.table}>
+                    {[
+                      [
+                        'Cấu hình',
+                        ...choices.map((c) => c.sku.name ?? c.sku.code ?? ''),
+                      ],
+                      [
+                        'Giá bán',
+                        ...choices.map((c) => money(c.sku.priceVnd ?? 0)),
+                      ],
+                      [
+                        'Tồn khả dụng',
+                        ...choices.map((c) => String(c.sku.available ?? 0)),
+                      ],
+                      [
+                        'Bảo hành',
+                        ...choices.map(
+                          (c) => `${c.sku.warrantyMonths ?? 0} tháng`
+                        ),
+                      ],
+                      ...specs.map((key) => [
+                        key,
+                        ...choices.map(
+                          (c) => c.sku.specs?.[key] ?? 'Chưa có thông tin'
+                        ),
+                      ]),
+                    ].map(([label, ...values]) => (
+                      <View key={label} style={s.row}>
+                        <Text style={[s.cell, s.label]}>{label}</Text>
+                        {values.map((value, index) => (
+                          <Text key={index} style={s.cell}>
+                            {value}
+                          </Text>
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
+              </>
+            ) : (
+              <>
+                <Field
+                  label={`Tìm cấu hình thứ ${choices.length + 1}`}
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Tên sản phẩm hoặc mã SKU"
+                />
+                <Text style={ui.muted}>
+                  Tối đa 20 sản phẩm mỗi lần tìm. Nhập từ khóa để tìm chính xác
+                  hơn.
+                </Text>
+                {products.isLoading ? (
+                  <Loading />
+                ) : products.isError ? (
+                  <Empty
+                    title="Chưa tải được sản phẩm"
+                    description={products.error.message}
+                    action="Thử lại"
+                    onAction={() => void products.refetch()}
+                  />
+                ) : !products.data?.items.length ? (
+                  <Empty
+                    title="Không có sản phẩm phù hợp"
+                    description="Thử tìm theo thương hiệu hoặc mã SKU."
+                  />
+                ) : null}
+              </>
+            )}
+          </View>
+        }
+        renderItem={({ item: product }) => (
+          <View style={ui.card}>
+            <Text style={ui.heading}>{product.name}</Text>
+            {product.skus?.map((sku) => (
+              <Button
+                key={sku.id}
+                label={sku.name ?? sku.code ?? 'Chọn cấu hình'}
+                variant="secondary"
+                disabled={choices.some((choice) => choice.sku.id === sku.id)}
+                onPress={() => setChoices([...choices, { product, sku }])}
+              />
+            ))}
           </View>
         )}
-      </ScrollView>
+      />
     </SafeAreaView>
   );
 }
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f2f5fa' },
-  top: { padding: 12 },
-  back: { color: '#2457c5', fontWeight: '700' },
-  content: { padding: 20, gap: 10 },
-  title: { fontSize: 28, fontWeight: '700', color: '#14213d', marginBottom: 6 },
-  input: { height: 48, borderWidth: 1, borderColor: '#d0d5dd', backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 14 },
-  primary: { height: 48, backgroundColor: '#2457c5', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontWeight: '700' },
-  row: { flexDirection: 'row', gap: 10, marginTop: 8 },
-  column: { flex: 1, backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 8 },
-  name: { color: '#101828', fontWeight: '800' },
-  price: { color: '#2457c5', fontWeight: '800' },
-  body: { color: '#475467' },
-  error: { color: '#b42318' },
+const s = StyleSheet.create({
+  table: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  cell: {
+    width: 190,
+    padding: 16,
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 23,
+  },
+  label: { width: 130, backgroundColor: colors.primarySoft, fontWeight: '600' },
 });
