@@ -1,48 +1,215 @@
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { getProduct } from '@/features/products/api';
 import { useCart } from '@/features/orders/cart';
-
+import { ProductImage } from '@/components/product-image';
+import {
+  Badge,
+  Button,
+  Empty,
+  Header,
+  Icon,
+  IconButton,
+  Loading,
+  Notice,
+  Screen,
+} from '@/components/ui';
+import { colors, money, ui } from '@/theme/tokens';
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
-  const product = useQuery({ queryKey: ['product', id], queryFn: () => getProduct(id), enabled: Boolean(id) });
-  const add = useCart((state) => state.add);
-
+  const product = useQuery({
+    queryKey: ['product', id],
+    queryFn: () => getProduct(id),
+    enabled: Boolean(id),
+  });
+  const [selected, setSelected] = useState('');
+  const [error, setError] = useState('');
+  const add = useCart((s) => s.add);
+  const data = product.data;
+  const sku = data?.skus?.find((s) => s.id === selected) ?? data?.skus?.[0];
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.top}><Pressable onPress={() => router.back()}><Text style={styles.back}>← Quay lại</Text></Pressable></View>
-      {product.isLoading ? <ActivityIndicator style={{ marginTop: 40 }} /> : product.isError ?
-        <Text style={styles.error}>{product.error.message}</Text> : product.data ?
-          <ScrollView contentContainerStyle={styles.content}>
-            <Text style={styles.title}>{product.data.name}</Text>
-            <Text style={styles.category}>{product.data.categoryName ?? 'Sản phẩm'}</Text>
-            {(product.data.salePriceVnd !== undefined || product.data.listPriceVnd !== undefined) &&
-              <Text style={styles.price}>{new Intl.NumberFormat('vi-VN').format(product.data.salePriceVnd ?? product.data.listPriceVnd ?? 0)} đ</Text>}
-            {product.data.description ? <Text style={styles.body}>{product.data.description}</Text> : null}
-            <View style={styles.card}>
-              <Text style={styles.heading}>Thông tin tồn kho</Text>
-              <Text style={styles.body}>Tồn khả dụng: {product.data.available ?? 'Không hiển thị'}</Text>
-              {product.data.warrantyMonths !== undefined && <Text style={styles.body}>Bảo hành: {product.data.warrantyMonths} tháng</Text>}
-            </View>
-            {product.data.skus?.length ? <View style={styles.card}><Text style={styles.heading}>SKU</Text>{product.data.skus.map((sku) =>
-              <Pressable key={sku.id} onPress={() => { add(product.data!, sku); router.push('/cart'); }}><Text style={styles.body}>{sku.code ?? sku.id}{sku.serialTracked ? ' • cần serial' : ''} · Thêm vào giỏ</Text></Pressable>)}</View> : null}
-          </ScrollView> : null}
-    </SafeAreaView>
+    <Screen>
+      <Header
+        title="Chi tiết sản phẩm"
+        back
+        right={
+          <IconButton
+            icon="bag-handle-outline"
+            label="Mở giỏ hàng"
+            onPress={() => router.push('/cart')}
+          />
+        }
+      />
+      {product.isLoading ? (
+        <Loading />
+      ) : product.isError ? (
+        <Empty
+          title="Chưa tải được sản phẩm"
+          description={product.error.message}
+          action="Thử lại"
+          onAction={() => void product.refetch()}
+        />
+      ) : data ? (
+        <>
+          <View style={s.photo}>
+            <ProductImage
+              large
+              uri={data.imageUrl}
+              name={data.imageAlt ?? data.name}
+            />
+            <Text style={s.caption}>
+              Ảnh minh họa dòng sản phẩm. Cấu hình theo SKU bên dưới.
+            </Text>
+          </View>
+          <View style={{ gap: 8 }}>
+            <Text style={ui.muted}>
+              {data.brand} / {data.categoryName}
+            </Text>
+            <Text style={ui.title}>{data.name}</Text>
+            <Text style={s.price}>
+              {money(sku?.priceVnd ?? data.salePriceVnd ?? 0)}
+            </Text>
+            <Text style={ui.body}>{data.description}</Text>
+          </View>
+          <View style={{ gap: 12 }}>
+            <Text style={ui.heading}>Chọn cấu hình</Text>
+            {data.skus?.map((item) => (
+              <Pressable
+                key={item.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: sku?.id === item.id }}
+                onPress={() => setSelected(item.id)}
+                style={[s.sku, sku?.id === item.id && s.skuSelected]}
+              >
+                <View style={ui.row}>
+                  <Icon
+                    name={
+                      sku?.id === item.id
+                        ? 'radio-button-on'
+                        : 'radio-button-off'
+                    }
+                  />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={ui.label}>{item.name}</Text>
+                    <Text selectable style={ui.muted}>
+                      {item.code}
+                    </Text>
+                  </View>
+                </View>
+                <View style={ui.between}>
+                  <Text style={ui.price}>{money(item.priceVnd ?? 0)}</Text>
+                  <Badge
+                    value={
+                      (item.available ?? 0) > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'
+                    }
+                    label={`Còn ${item.available ?? 0} sản phẩm`}
+                  />
+                </View>
+              </Pressable>
+            ))}
+          </View>
+          {sku ? (
+            <>
+              <View style={ui.card}>
+                <Text style={ui.heading}>Thông số cấu hình</Text>
+                {Object.entries(sku.specs ?? {}).map(([label, value]) => (
+                  <View key={label} style={s.spec}>
+                    <Text style={[ui.muted, { flex: 1 }]}>{label}</Text>
+                    <Text style={[ui.body, { flex: 1, fontWeight: '600' }]}>
+                      {value}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <View style={ui.card}>
+                <View style={ui.row}>
+                  <Icon name="shield-checkmark-outline" />
+                  <Text style={ui.heading}>Bảo hành & giao hàng</Text>
+                </View>
+                <Text style={ui.body}>
+                  {sku.warrantyPolicy ??
+                    `Bảo hành ${sku.warrantyMonths ?? 0} tháng.`}
+                </Text>
+                <Text style={ui.muted}>
+                  {sku.serialTracked
+                    ? 'Cần đối chiếu số serial khi bàn giao sản phẩm.'
+                    : 'Sản phẩm không yêu cầu quản lý serial.'}
+                </Text>
+              </View>
+              <Button
+                label={
+                  (sku.available ?? 0) > 0
+                    ? 'Thêm cấu hình vào giỏ'
+                    : 'Cấu hình này đã hết hàng'
+                }
+                icon="bag-add-outline"
+                disabled={(sku.available ?? 0) <= 0}
+                onPress={() => {
+                  add(data, sku);
+                  router.push('/cart');
+                }}
+              />
+            </>
+          ) : (
+            <Notice kind="info" text="Sản phẩm chưa có cấu hình đang bán." />
+          )}
+          {data.imageSourceUrl ? (
+            <Button
+              label="Nguồn ảnh minh họa"
+              icon="open-outline"
+              variant="ghost"
+              onPress={() => {
+                void Linking.openURL(data.imageSourceUrl!).catch(() =>
+                  setError('Không mở được nguồn ảnh. Vui lòng thử lại.')
+                );
+              }}
+            />
+          ) : null}
+          {error ? <Notice text={error} /> : null}
+        </>
+      ) : null}
+    </Screen>
   );
 }
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f2f5fa' },
-  top: { padding: 16 },
-  back: { color: '#2457c5', fontWeight: '700' },
-  content: { padding: 20, gap: 12, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  title: { fontSize: 28, fontWeight: '800', color: '#14213d' },
-  category: { color: '#667085' },
-  price: { color: '#2457c5', fontSize: 24, fontWeight: '800', marginVertical: 8 },
-  body: { color: '#475467', fontSize: 16, lineHeight: 24 },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 18, gap: 8 },
-  heading: { fontSize: 18, fontWeight: '700', color: '#14213d' },
-  error: { color: '#b42318', textAlign: 'center', padding: 24 },
+const s = StyleSheet.create({
+  photo: {
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    padding: 16,
+    gap: 12,
+  },
+  caption: {
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    color: colors.muted,
+  },
+  price: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: colors.primary,
+    marginVertical: 8,
+    fontVariant: ['tabular-nums'],
+  },
+  sku: {
+    backgroundColor: colors.surface,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    gap: 14,
+  },
+  skuSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  spec: {
+    flexDirection: 'row',
+    gap: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
 });
