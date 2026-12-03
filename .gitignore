@@ -22,3 +22,5 @@ mobile/android/
 mobile/ios/
 appsettings.Local.json
 AGENTS.md
+.agents/
+skills-lock.json
